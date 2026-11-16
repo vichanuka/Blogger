@@ -97,11 +97,6 @@ const LoginForm = () => {
           />
         </div>
 
-        <div className='bg-gray-50 border border-gray-200 p-3 text-xs text-gray-600 rounded'>
-          <p className='font-medium text-gray-800 mb-0.5'>First-time admin setup?</p>
-          Enter your desired email and password; your initial admin account will be created automatically.
-        </div>
-
         <button
           type='submit'
           disabled={loading}

@@ -1,6 +1,6 @@
 import { ConnectDB } from "@/lib/config/db";
 import AdminModel from "@/lib/models/AdminModel";
-import { hashPassword, verifyPassword } from "@/lib/auth/password";
+import { verifyPassword } from "@/lib/auth/password";
 import { signToken, COOKIE_NAME, COOKIE_OPTIONS } from "@/lib/auth/session";
 import { NextResponse } from "next/server";
 
@@ -18,36 +18,9 @@ export async function POST(request) {
     }
 
     const cleanEmail = email.toLowerCase().trim();
-    const adminCount = await AdminModel.countDocuments();
 
-    // First-time setup: automatically initialize the primary admin if no admin exists yet
-    if (adminCount === 0) {
-      const hashedPassword = hashPassword(password);
-      const initialAdmin = await AdminModel.create({
-        email: cleanEmail,
-        password: hashedPassword,
-        name: "Admin",
-        role: "admin",
-      });
-
-      const token = await signToken({
-        id: initialAdmin._id.toString(),
-        email: initialAdmin.email,
-        name: initialAdmin.name,
-        role: initialAdmin.role,
-      });
-
-      const response = NextResponse.json({
-        success: true,
-        message: "Admin account initialized successfully",
-        admin: { email: initialAdmin.email, name: initialAdmin.name },
-      });
-
-      response.cookies.set(COOKIE_NAME, token, COOKIE_OPTIONS);
-      return response;
-    }
-
-    // Normal login flow
+    // Login never creates accounts. Admins are created offline with:
+    //   npm run create-admin -- <email>
     const admin = await AdminModel.findOne({ email: cleanEmail });
     if (!admin) {
       return NextResponse.json(
