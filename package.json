@@ -10,7 +10,9 @@
     "create-admin": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/create-admin.mjs"
   },
   "dependencies": {
+    "@imagekit/next": "^2.1.6",
     "axios": "^1.21.0",
+    "imagekit": "^6.0.0",
     "mongoose": "^9.12.0",
     "next": "16.4.3",
     "react": "19.3.0",

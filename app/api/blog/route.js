@@ -1,9 +1,10 @@
 import { ConnectDB } from "@/lib/config/db";
 import { NextResponse } from "next/server";
-import { unlink, writeFile } from "fs/promises";
+import { unlink } from "fs/promises";
 import path from "path";
 import BlogModel from "@/lib/models/BlogModels";
 import { verifyAdminSession, unauthorizedResponse } from "@/lib/auth/guard";
+import { getImageKit } from "@/lib/config/imagekit";
 
 // API endpoint for fetching blogs
 export async function GET(request) {
@@ -32,6 +33,7 @@ export async function GET(request) {
         );
     }
 }
+
 // API endpoint for uploading blogs
 export async function POST(request) {
     const admin = await verifyAdminSession(request);
@@ -39,80 +41,120 @@ export async function POST(request) {
         return unauthorizedResponse("Admin authentication required to create blogs");
     }
 
-    await ConnectDB();
-    const formData = await request.formData();
-    const timestamp = Date.now();
+    try {
+        await ConnectDB();
+        const formData = await request.formData();
+        const timestamp = Date.now();
 
-    const image = formData.get('image');
-    const imageByteData = await image.arrayBuffer();
-    const buffer = Buffer.from(imageByteData);
-    const path = `public/${timestamp}_${image.name}`;
+        const image = formData.get('image');
+        if (!image || !image.name) {
+            return NextResponse.json(
+                { success: false, message: "Blog thumbnail image is required" },
+                { status: 400 }
+            );
+        }
 
-    await writeFile(path, buffer);
-    const imgUrl = `/${timestamp}_${image.name}`;
-    
-    const blogData = {
-        title: `${formData.get('title')}`,
-        description: `${formData.get('description')}`,
-        category:`${formData.get('category')}`,
-        author: `${formData.get('author')}`,
-        image: `${imgUrl}`,
-        authorImg: `${formData.get('author_img')}`,
+        // Upload image to ImageKit
+        const imageByteData = await image.arrayBuffer();
+        const buffer = Buffer.from(imageByteData);
+        const fileName = `${timestamp}_${image.name}`;
+
+        const imagekit = getImageKit();
+        const uploadResponse = await imagekit.upload({
+            file: buffer,
+            fileName: fileName,
+            folder: "/blogs",
+        });
+
+        const blogData = {
+            title: `${formData.get('title')}`,
+            description: `${formData.get('description')}`,
+            category: `${formData.get('category')}`,
+            author: `${formData.get('author')}`,
+            image: uploadResponse.url,
+            imageFileId: uploadResponse.fileId,
+            authorImg: `${formData.get('author_img')}`,
+        };
+
+        await BlogModel.create(blogData);
+        console.log("Blog saved with ImageKit URL:", uploadResponse.url);
+
+        return NextResponse.json({
+            success: true,
+            message: "Blog created successfully",
+        });
+    } catch (error) {
+        console.error("POST /api/blog error:", error.message);
+        return NextResponse.json(
+            { success: false, message: error.message || "Failed to create blog" },
+            { status: 500 }
+        );
     }
-    await BlogModel.create(blogData);
-    console.log("Blog data saved successfully:");
-
-    return NextResponse.json({
-        success: true,
-        message: "Blog data saved successfully",
-    });
 }
 
-// api endpoint for deleting blogs
-
+// API endpoint for deleting blogs
 export async function DELETE(request) {
     const admin = await verifyAdminSession(request);
     if (!admin) {
         return unauthorizedResponse("Admin authentication required to delete blogs");
     }
 
-    await ConnectDB();
-    const id = request.nextUrl.searchParams.get('id');
-
-    if (!id) {
-        return NextResponse.json({ error: "Blog ID is required" }, { status: 400 });
-    }
-
-    let blog;
     try {
-        blog = await BlogModel.findById(id);
-    } catch {
-        return NextResponse.json({ error: "Invalid blog ID" }, { status: 400 });
-    }
+        await ConnectDB();
+        const id = request.nextUrl.searchParams.get('id');
 
-    if (!blog) {
-        return NextResponse.json({ error: "Blog not found" }, { status: 404 });
-    }
+        if (!id) {
+            return NextResponse.json({ error: "Blog ID is required" }, { status: 400 });
+        }
 
-    await BlogModel.findByIdAndDelete(id);
-
-    if (blog.image) {
-        const imagePath = path.join(process.cwd(), "public", path.basename(blog.image));
+        let blog;
         try {
-            await unlink(imagePath);
-        } catch (error) {
-            if (error.code !== "ENOENT") {
-                console.error("Blog deleted, but thumbnail cleanup failed:", error);
-                return NextResponse.json(
-                    { error: "Blog deleted, but thumbnail cleanup failed" },
-                    { status: 500 }
-                );
+            blog = await BlogModel.findById(id);
+        } catch {
+            return NextResponse.json({ error: "Invalid blog ID" }, { status: 400 });
+        }
+
+        if (!blog) {
+            return NextResponse.json({ error: "Blog not found" }, { status: 404 });
+        }
+
+        await BlogModel.findByIdAndDelete(id);
+
+        // Clean up the image
+        if (blog.image) {
+            const isRemoteUrl = blog.image.startsWith("http://") || blog.image.startsWith("https://");
+
+            if (isRemoteUrl && blog.imageFileId) {
+                // ImageKit image — delete from ImageKit using fileId
+                try {
+                    const imagekit = getImageKit();
+                    await imagekit.deleteFile(blog.imageFileId);
+                    console.log("ImageKit file deleted:", blog.imageFileId);
+                } catch (error) {
+                    console.error("Blog deleted, but ImageKit cleanup failed:", error.message);
+                }
+            } else if (!isRemoteUrl) {
+                // Legacy local image — delete from public/ directory
+                const imagePath = path.join(process.cwd(), "public", path.basename(blog.image));
+                try {
+                    await unlink(imagePath);
+                } catch (error) {
+                    if (error.code !== "ENOENT") {
+                        console.error("Blog deleted, but local thumbnail cleanup failed:", error);
+                    }
+                }
             }
         }
-    }
 
-    return NextResponse.json({
-        success: true,
-        message: "Blog deleted successfully",
-    });
+        return NextResponse.json({
+            success: true,
+            message: "Blog deleted successfully",
+        });
+    } catch (error) {
+        console.error("DELETE /api/blog error:", error.message);
+        return NextResponse.json(
+            { error: error.message || "Failed to delete blog" },
+            { status: 500 }
+        );
+    }
 }
