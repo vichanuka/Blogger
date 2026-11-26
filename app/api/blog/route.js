@@ -17,6 +17,80 @@ function safeFileName(name) {
     return cleaned || "image";
 }
 
+function badRequest(message) {
+    return { response: NextResponse.json({ success: false, message }, { status: 400 }) };
+}
+
+/**
+ * Reads and validates the blog form sent by POST and PUT.
+ * Returns { data, image } (image is null when none was sent), or { response } with a 400 to return as-is.
+ *   imageRequired  POST needs a thumbnail; PUT keeps the current one if none is sent
+ *   defaultStatus  status to use when the form has none (null = leave it out, keep the current one)
+ */
+async function parseBlogForm(request, { imageRequired, defaultStatus }) {
+    let formData;
+    try {
+        formData = await request.formData();
+    } catch {
+        return badRequest("Invalid form data");
+    }
+
+    const { data, error } = validateBlogFields(formData, { defaultStatus });
+    if (error) return badRequest(error);
+
+    const file = formData.get('image');
+    const hasImage = file && typeof file !== "string" && file.size > 0;
+    if (imageRequired || hasImage) {
+        const imageError = validateImageFile(file);
+        if (imageError) return badRequest(imageError);
+    }
+
+    data.description = sanitizeBlogHtml(data.description);
+    if (!toPlainExcerpt(data.description) && !data.description.includes("<img")) {
+        return badRequest("Blog content is empty after removing unsafe HTML");
+    }
+
+    return { data, image: hasImage ? file : null };
+}
+
+/** Uploads a thumbnail to ImageKit and returns the fields to store on the blog. */
+async function uploadThumbnail(file) {
+    const imagekit = getImageKit();
+    const uploadResponse = await imagekit.upload({
+        file: Buffer.from(await file.arrayBuffer()),
+        fileName: `${Date.now()}_${safeFileName(file.name)}`,
+        folder: "/blogs",
+    });
+    return { image: uploadResponse.url, imageFileId: uploadResponse.fileId };
+}
+
+/**
+ * Deletes a blog's stored thumbnail: from ImageKit when it has a fileId, or from
+ * public/ for legacy local images. Never throws: a failed cleanup is only logged.
+ */
+async function deleteStoredImage({ image, imageFileId }) {
+    if (!image) return;
+    const isRemoteUrl = image.startsWith("http://") || image.startsWith("https://");
+
+    if (isRemoteUrl && imageFileId) {
+        try {
+            await getImageKit().deleteFile(imageFileId);
+        } catch (error) {
+            console.error("ImageKit cleanup failed for", imageFileId, "-", error.message);
+        }
+    } else if (!isRemoteUrl) {
+        // basename() keeps the path inside public/ whatever is stored in the database.
+        const imagePath = path.join(process.cwd(), "public", path.basename(image));
+        try {
+            await unlink(imagePath);
+        } catch (error) {
+            if (error.code !== "ENOENT") {
+                console.error("Local thumbnail cleanup failed:", error);
+            }
+        }
+    }
+}
+
 // API endpoint for fetching blogs
 //   GET /api/blog              published posts (everyone)
 //   GET /api/blog?all=1        all posts including drafts (admin only)
@@ -81,60 +155,29 @@ export async function POST(request) {
     }
 
     try {
-        let formData;
-        try {
-            formData = await request.formData();
-        } catch {
-            return NextResponse.json({ success: false, message: "Invalid form data" }, { status: 400 });
-        }
-
-        const { data, error } = validateBlogFields(formData);
-        if (error) {
-            return NextResponse.json({ success: false, message: error }, { status: 400 });
-        }
-
-        const image = formData.get('image');
-        const imageError = validateImageFile(image);
-        if (imageError) {
-            return NextResponse.json({ success: false, message: imageError }, { status: 400 });
-        }
-
-        const description = sanitizeBlogHtml(data.description);
-        if (!toPlainExcerpt(description) && !description.includes("<img")) {
-            return NextResponse.json(
-                { success: false, message: "Blog content is empty after removing unsafe HTML" },
-                { status: 400 }
-            );
-        }
+        const parsed = await parseBlogForm(request, { imageRequired: true, defaultStatus: "draft" });
+        if (parsed.response) return parsed.response;
+        const { data, image } = parsed;
 
         await ConnectDB();
+        const uploaded = await uploadThumbnail(image);
 
-        // Upload image to ImageKit
-        const buffer = Buffer.from(await image.arrayBuffer());
-        const imagekit = getImageKit();
-        const uploadResponse = await imagekit.upload({
-            file: buffer,
-            fileName: `${Date.now()}_${safeFileName(image.name)}`,
-            folder: "/blogs",
-        });
-
-        const blogData = {
-            ...data,
-            description,
-            image: uploadResponse.url,
-            imageFileId: uploadResponse.fileId,
-        };
-
-        // Pick a free slug. If another post grabbed the same slug in the meantime,
-        // the unique index rejects ours (11000) and we try once more.
-        for (let attempt = 1; ; attempt++) {
-            try {
-                const slug = await generateUniqueSlug(BlogModel, data.title);
-                await BlogModel.create({ ...blogData, slug });
-                break;
-            } catch (error) {
-                if (error.code !== 11000 || attempt >= 2) throw error;
+        try {
+            // Pick a free slug. If another post grabbed the same slug in the meantime,
+            // the unique index rejects ours (11000) and we try once more.
+            for (let attempt = 1; ; attempt++) {
+                try {
+                    const slug = await generateUniqueSlug(BlogModel, data.title);
+                    await BlogModel.create({ ...data, ...uploaded, slug });
+                    break;
+                } catch (error) {
+                    if (error.code !== 11000 || attempt >= 2) throw error;
+                }
             }
+        } catch (error) {
+            // The post was not saved, so don't leave its image behind in ImageKit.
+            await deleteStoredImage(uploaded);
+            throw error;
         }
 
         return NextResponse.json({
@@ -145,6 +188,70 @@ export async function POST(request) {
         console.error("POST /api/blog error:", error);
         return NextResponse.json(
             { success: false, message: "Failed to create blog. Please try again." },
+            { status: 500 }
+        );
+    }
+}
+
+// API endpoint for editing a blog
+//   PUT /api/blog?id=<id>   same FormData as POST; "image" is optional (omit to keep the current one),
+//                           "status" is optional (omit to keep the current one).
+// The slug never changes on edit, so links that were already shared keep working.
+export async function PUT(request) {
+    const admin = await verifyAdminSession(request);
+    if (!admin) {
+        return unauthorizedResponse("Admin authentication required to edit blogs");
+    }
+
+    try {
+        const id = request.nextUrl.searchParams.get('id');
+        if (!id || !mongoose.isValidObjectId(id)) {
+            return NextResponse.json({ success: false, message: "A valid blog ID is required" }, { status: 400 });
+        }
+
+        const parsed = await parseBlogForm(request, { imageRequired: false, defaultStatus: null });
+        if (parsed.response) return parsed.response;
+        const { data, image } = parsed;
+
+        await ConnectDB();
+        const existing = await BlogModel.findById(id).lean();
+        if (!existing) {
+            return NextResponse.json({ success: false, message: "Blog not found" }, { status: 404 });
+        }
+
+        // Upload the new image first; the old one is deleted only after the post is saved,
+        // so the post never points at a missing image.
+        const uploaded = image ? await uploadThumbnail(image) : null;
+
+        let updated;
+        try {
+            updated = await BlogModel.findByIdAndUpdate(
+                id,
+                { $set: { ...data, ...(uploaded ?? {}) } },
+                { new: true, runValidators: true }
+            ).lean();
+        } catch (error) {
+            if (uploaded) await deleteStoredImage(uploaded);
+            throw error;
+        }
+
+        if (!updated) {
+            // Deleted by someone else while we were uploading.
+            if (uploaded) await deleteStoredImage(uploaded);
+            return NextResponse.json({ success: false, message: "Blog not found" }, { status: 404 });
+        }
+
+        if (uploaded) await deleteStoredImage(existing);
+
+        return NextResponse.json({
+            success: true,
+            message: updated.status === "published" ? "Blog updated" : "Draft updated",
+            blog: { _id: updated._id, slug: updated.slug, status: updated.status },
+        });
+    } catch (error) {
+        console.error("PUT /api/blog error:", error);
+        return NextResponse.json(
+            { success: false, message: "Failed to update blog. Please try again." },
             { status: 500 }
         );
     }
@@ -224,30 +331,7 @@ export async function DELETE(request) {
             return NextResponse.json({ error: "Blog not found" }, { status: 404 });
         }
 
-        // Clean up the image
-        if (blog.image) {
-            const isRemoteUrl = blog.image.startsWith("http://") || blog.image.startsWith("https://");
-
-            if (isRemoteUrl && blog.imageFileId) {
-                // ImageKit image — delete from ImageKit using fileId
-                try {
-                    const imagekit = getImageKit();
-                    await imagekit.deleteFile(blog.imageFileId);
-                } catch (error) {
-                    console.error("Blog deleted, but ImageKit cleanup failed:", error.message);
-                }
-            } else if (!isRemoteUrl) {
-                // Legacy local image — delete from public/ directory
-                const imagePath = path.join(process.cwd(), "public", path.basename(blog.image));
-                try {
-                    await unlink(imagePath);
-                } catch (error) {
-                    if (error.code !== "ENOENT") {
-                        console.error("Blog deleted, but local thumbnail cleanup failed:", error);
-                    }
-                }
-            }
-        }
+        await deleteStoredImage(blog);
 
         return NextResponse.json({
             success: true,

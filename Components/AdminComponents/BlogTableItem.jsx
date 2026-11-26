@@ -45,15 +45,23 @@ const BlogTableItem = ({ authorImg, title, author, date, status, mongoId, delete
                 </div>
             </td>
             <td className='px-6 py-4'>
-                <button
-                    type='button'
-                    onClick={() => deleteBlog(mongoId)}
-                    disabled={busy}
-                    aria-label={`Delete ${title}`}
-                    className='px-3 cursor-pointer disabled:opacity-50 disabled:cursor-wait'
-                >
-                    X
-                </button>
+                <div className='flex items-center gap-3'>
+                    <Link
+                        href={`/admin/editBlog/${mongoId}`}
+                        className='px-2 py-1 border border-black text-xs font-medium text-black bg-white hover:bg-gray-100'
+                    >
+                        Edit
+                    </Link>
+                    <button
+                        type='button'
+                        onClick={() => deleteBlog(mongoId)}
+                        disabled={busy}
+                        aria-label={`Delete ${title}`}
+                        className='px-2 cursor-pointer disabled:opacity-50 disabled:cursor-wait'
+                    >
+                        X
+                    </button>
+                </div>
             </td>
         </tr>
     )
