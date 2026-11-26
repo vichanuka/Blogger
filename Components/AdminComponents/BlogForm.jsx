@@ -3,6 +3,7 @@ import Image from 'next/image';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'react-toastify';
 import { assets } from '@/Assets/assets';
+import RichTextEditor from './RichTextEditor';
 
 const CATEGORIES = ['Startup', 'Technology', 'Lifestyle'];
 
@@ -36,6 +37,7 @@ const BlogForm = ({ initialData = null, onSubmit, mode = 'create' }) => {
   const [image, setImage] = useState(null); // newly chosen File, if any
   const [submitting, setSubmitting] = useState(false);
   const [fileInputKey, setFileInputKey] = useState(0); // bump to clear the file input
+  const [editorKey, setEditorKey] = useState(0); // bump to reset the editor
 
   // Preview of a newly chosen file; freed when it changes or the form unmounts.
   const previewUrl = useMemo(() => (image ? URL.createObjectURL(image) : null), [image]);
@@ -54,6 +56,12 @@ const BlogForm = ({ initialData = null, onSubmit, mode = 'create' }) => {
 
     // Which button was clicked: "draft" or "published".
     const status = e.nativeEvent.submitter?.value === 'published' ? 'published' : 'draft';
+
+    // The editor isn't a native input, so "required" has to be checked here.
+    if (!data.description.trim()) {
+      toast.error('Please write some blog content');
+      return;
+    }
 
     if (!isEdit && !image) {
       // The hidden file input can't show the browser's own "required" message.
@@ -77,6 +85,7 @@ const BlogForm = ({ initialData = null, onSubmit, mode = 'create' }) => {
         setData(EMPTY_BLOG);
         setImage(null);
         setFileInputKey((k) => k + 1);
+        setEditorKey((k) => k + 1);
       }
     } finally {
       setSubmitting(false);
@@ -114,7 +123,12 @@ const BlogForm = ({ initialData = null, onSubmit, mode = 'create' }) => {
       <input type="text" name="title" onChange={onChangeHandler} value={data.title} placeholder='Enter blog title' maxLength={150} className='border w-full sm:w-[500px] mt-4 px-4 py-3' required />
 
       <p className='text-xl mt-4'>Blog Description</p>
-      <textarea name="description" onChange={onChangeHandler} value={data.description} placeholder='Enter blog content here.' className='border w-full sm:w-[500px] mt-4 px-4 py-3' rows={isEdit ? 12 : 6} required ></textarea>
+      {/* key: a new editor instance after the create form is cleared */}
+      <RichTextEditor
+        key={editorKey}
+        value={data.description}
+        onChange={(html) => setData((prev) => ({ ...prev, description: html }))}
+      />
 
       <p className='text-xl mt-4'>Author</p>
       <input type="text" name="author" onChange={onChangeHandler} value={data.author} placeholder='Author name' maxLength={60} className='border w-full sm:w-[500px] mt-4 px-4 py-3' required />

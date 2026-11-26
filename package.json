@@ -12,6 +12,10 @@
   },
   "dependencies": {
     "@imagekit/next": "^2.1.6",
+    "@tiptap/extension-image": "^3.35.0",
+    "@tiptap/pm": "^3.35.0",
+    "@tiptap/react": "^3.35.0",
+    "@tiptap/starter-kit": "^3.35.0",
     "axios": "^1.21.0",
     "imagekit": "^6.0.0",
     "mongoose": "^9.12.0",
