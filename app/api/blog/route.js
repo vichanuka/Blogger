@@ -8,6 +8,7 @@ import { verifyAdminSession, unauthorizedResponse } from "@/lib/auth/guard";
 import { getImageKit } from "@/lib/config/imagekit";
 import { sanitizeBlogHtml, toPlainExcerpt } from "@/lib/sanitize";
 import { validateBlogFields, validateImageFile } from "@/lib/validation";
+import { generateUniqueSlug } from "@/lib/slug";
 
 // Strip anything that is not a plain letter, digit, dot, dash or underscore from
 // uploaded file names before they are used as the ImageKit file name.
@@ -93,12 +94,26 @@ export async function POST(request) {
             folder: "/blogs",
         });
 
-        await BlogModel.create({
+        const blogData = {
             ...data,
             description,
             image: uploadResponse.url,
             imageFileId: uploadResponse.fileId,
-        });
+            // Posts go live immediately until the draft workflow (Phase 2, step 3) adds a choice.
+            status: "published",
+        };
+
+        // Pick a free slug. If another post grabbed the same slug in the meantime,
+        // the unique index rejects ours (11000) and we try once more.
+        for (let attempt = 1; ; attempt++) {
+            try {
+                const slug = await generateUniqueSlug(BlogModel, data.title);
+                await BlogModel.create({ ...blogData, slug });
+                break;
+            } catch (error) {
+                if (error.code !== 11000 || attempt >= 2) throw error;
+            }
+        }
 
         return NextResponse.json({
             success: true,
