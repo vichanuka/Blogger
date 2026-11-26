@@ -68,7 +68,7 @@ const Page = () => {
       <label htmlFor="image">
         <Image src={!image ? assets.upload_area : URL.createObjectURL(image)} alt='' width={140} height={700} className='mt-4'  />
       </label>
-      <input type="file" name="" id="image" hidden required onChange={(e) => setImage(e.target.files[0])} />
+      <input type="file" name="" id="image" accept="image/jpeg,image/png,image/webp,image/gif" hidden required onChange={(e) => setImage(e.target.files[0])} />
       <p className='text-xl mt-4'>Blog Title</p>
       <input type="text" name="title" onChange={onChangeHandler} value={data.title} placeholder='Enter blog title' className='border w-full sm:w-[500px] mt-4 px-4 py-3' required />
 

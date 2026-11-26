@@ -10,7 +10,13 @@ import { assets } from '@/Assets/assets';
 const LoginForm = () => {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const callbackUrl = searchParams.get('callbackUrl') || '/admin/addProduct';
+  // Only follow callbacks to our own admin pages, so a crafted link like
+  // ?callbackUrl=https://evil.site cannot send someone elsewhere after login.
+  const requestedCallback = searchParams.get('callbackUrl') || '';
+  const callbackUrl =
+    requestedCallback.startsWith('/admin') && !requestedCallback.startsWith('/admin/login')
+      ? requestedCallback
+      : '/admin/addProduct';
 
   const [formData, setFormData] = useState({
     email: '',

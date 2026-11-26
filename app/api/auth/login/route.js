@@ -1,41 +1,60 @@
 import { ConnectDB } from "@/lib/config/db";
 import AdminModel from "@/lib/models/AdminModel";
-import { verifyPassword } from "@/lib/auth/password";
+import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { signToken, COOKIE_NAME, COOKIE_OPTIONS } from "@/lib/auth/session";
+import { getClientIp, registerLoginAttempt, clearLoginAttempts } from "@/lib/auth/rateLimit";
+import { normalizeEmail } from "@/lib/validation";
 import { NextResponse } from "next/server";
+
+const DUMMY_HASH = hashPassword("dummy-password-for-timing-equalization");
+
+function invalidCredentials() {
+  return NextResponse.json(
+    { success: false, message: "Invalid email or password" },
+    { status: 401 }
+  );
+}
 
 export async function POST(request) {
   try {
-    await ConnectDB();
-    const body = await request.json();
-    const { email, password } = body;
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ success: false, message: "Invalid request body" }, { status: 400 });
+    }
 
-    if (!email || !password) {
+    const { email, password } = body ?? {};
+    if (typeof email !== "string" || typeof password !== "string" || !email || !password) {
       return NextResponse.json(
         { success: false, message: "Email and password are required" },
         { status: 400 }
       );
     }
 
-    const cleanEmail = email.toLowerCase().trim();
+    await ConnectDB();
+
+    const rateLimitKey = `login:${getClientIp(request)}`;
+    const limit = await registerLoginAttempt(rateLimitKey);
+    if (!limit.allowed) {
+      const minutes = Math.ceil(limit.retryAfterSeconds / 60);
+      return NextResponse.json(
+        { success: false, message: `Too many login attempts. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.` },
+        { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } }
+      );
+    }
 
     // Login never creates accounts. Admins are created offline with:
     //   npm run create-admin -- <email>
-    const admin = await AdminModel.findOne({ email: cleanEmail });
-    if (!admin) {
-      return NextResponse.json(
-        { success: false, message: "Invalid email or password" },
-        { status: 401 }
-      );
+    const admin = await AdminModel.findOne({ email: normalizeEmail(email) });
+    // Always run the (slow) hash check, even for unknown emails, so response
+    // time does not reveal which emails have admin accounts.
+    const passwordOk = verifyPassword(password, admin?.password ?? DUMMY_HASH);
+    if (!admin || !passwordOk) {
+      return invalidCredentials();
     }
 
-    const isMatch = verifyPassword(password, admin.password);
-    if (!isMatch) {
-      return NextResponse.json(
-        { success: false, message: "Invalid email or password" },
-        { status: 401 }
-      );
-    }
+    await clearLoginAttempts(rateLimitKey);
 
     const token = await signToken({
       id: admin._id.toString(),
@@ -53,11 +72,10 @@ export async function POST(request) {
     response.cookies.set(COOKIE_NAME, token, COOKIE_OPTIONS);
     return response;
   } catch (error) {
-    console.error("Login error:", error);
+    console.error("POST /api/auth/login error:", error);
     return NextResponse.json(
-      { success: false, message: error.message || "Internal server error" },
+      { success: false, message: "Something went wrong. Please try again." },
       { status: 500 }
     );
   }
 }
-

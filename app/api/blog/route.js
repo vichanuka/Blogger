@@ -2,35 +2,49 @@ import { ConnectDB } from "@/lib/config/db";
 import { NextResponse } from "next/server";
 import { unlink } from "fs/promises";
 import path from "path";
+import mongoose from "mongoose";
 import BlogModel from "@/lib/models/BlogModels";
 import { verifyAdminSession, unauthorizedResponse } from "@/lib/auth/guard";
 import { getImageKit } from "@/lib/config/imagekit";
+import { sanitizeBlogHtml, toPlainExcerpt } from "@/lib/sanitize";
+import { validateBlogFields, validateImageFile } from "@/lib/validation";
+
+// Strip anything that is not a plain letter, digit, dot, dash or underscore from
+// uploaded file names before they are used as the ImageKit file name.
+function safeFileName(name) {
+    const cleaned = `${name}`.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-100);
+    return cleaned || "image";
+}
 
 // API endpoint for fetching blogs
 export async function GET(request) {
     try {
         await ConnectDB();
         const blogId = request.nextUrl.searchParams.get('id');
+
         if (blogId) {
-            try {
-                const blog = await BlogModel.findById(blogId);
-                if (!blog) {
-                    return NextResponse.json({ error: "Blog not found" }, { status: 404 });
-                }
-                return NextResponse.json(blog);
-            } catch (error) {
+            if (!mongoose.isValidObjectId(blogId)) {
                 return NextResponse.json({ error: "Invalid blog ID" }, { status: 400 });
             }
+            const blog = await BlogModel.findById(blogId).lean();
+            if (!blog) {
+                return NextResponse.json({ error: "Blog not found" }, { status: 404 });
+            }
+            // Sanitize on the way out too, so posts saved before sanitizing existed are safe.
+            return NextResponse.json({ ...blog, description: sanitizeBlogHtml(blog.description) });
         }
-        const blogs = await BlogModel.find({});
 
-        return NextResponse.json({ blogs });
+        const blogs = await BlogModel.find({}).sort({ date: -1 }).lean();
+        return NextResponse.json({
+            blogs: blogs.map((blog) => ({
+                ...blog,
+                description: sanitizeBlogHtml(blog.description),
+                excerpt: toPlainExcerpt(blog.description),
+            })),
+        });
     } catch (error) {
-        console.error("GET /api/blog error:", error.message);
-        return NextResponse.json(
-            { error: "Database connection failed", details: error.message },
-            { status: 500 }
-        );
+        console.error("GET /api/blog error:", error);
+        return NextResponse.json({ error: "Failed to load blogs" }, { status: 500 });
     }
 }
 
@@ -42,51 +56,58 @@ export async function POST(request) {
     }
 
     try {
-        await ConnectDB();
-        const formData = await request.formData();
-        const timestamp = Date.now();
+        let formData;
+        try {
+            formData = await request.formData();
+        } catch {
+            return NextResponse.json({ success: false, message: "Invalid form data" }, { status: 400 });
+        }
+
+        const { data, error } = validateBlogFields(formData);
+        if (error) {
+            return NextResponse.json({ success: false, message: error }, { status: 400 });
+        }
 
         const image = formData.get('image');
-        if (!image || !image.name) {
+        const imageError = validateImageFile(image);
+        if (imageError) {
+            return NextResponse.json({ success: false, message: imageError }, { status: 400 });
+        }
+
+        const description = sanitizeBlogHtml(data.description);
+        if (!toPlainExcerpt(description) && !description.includes("<img")) {
             return NextResponse.json(
-                { success: false, message: "Blog thumbnail image is required" },
+                { success: false, message: "Blog content is empty after removing unsafe HTML" },
                 { status: 400 }
             );
         }
 
-        // Upload image to ImageKit
-        const imageByteData = await image.arrayBuffer();
-        const buffer = Buffer.from(imageByteData);
-        const fileName = `${timestamp}_${image.name}`;
+        await ConnectDB();
 
+        // Upload image to ImageKit
+        const buffer = Buffer.from(await image.arrayBuffer());
         const imagekit = getImageKit();
         const uploadResponse = await imagekit.upload({
             file: buffer,
-            fileName: fileName,
+            fileName: `${Date.now()}_${safeFileName(image.name)}`,
             folder: "/blogs",
         });
 
-        const blogData = {
-            title: `${formData.get('title')}`,
-            description: `${formData.get('description')}`,
-            category: `${formData.get('category')}`,
-            author: `${formData.get('author')}`,
+        await BlogModel.create({
+            ...data,
+            description,
             image: uploadResponse.url,
             imageFileId: uploadResponse.fileId,
-            authorImg: `${formData.get('author_img')}`,
-        };
-
-        await BlogModel.create(blogData);
-        console.log("Blog saved with ImageKit URL:", uploadResponse.url);
+        });
 
         return NextResponse.json({
             success: true,
             message: "Blog created successfully",
         });
     } catch (error) {
-        console.error("POST /api/blog error:", error.message);
+        console.error("POST /api/blog error:", error);
         return NextResponse.json(
-            { success: false, message: error.message || "Failed to create blog" },
+            { success: false, message: "Failed to create blog. Please try again." },
             { status: 500 }
         );
     }
@@ -100,25 +121,21 @@ export async function DELETE(request) {
     }
 
     try {
-        await ConnectDB();
         const id = request.nextUrl.searchParams.get('id');
 
         if (!id) {
             return NextResponse.json({ error: "Blog ID is required" }, { status: 400 });
         }
-
-        let blog;
-        try {
-            blog = await BlogModel.findById(id);
-        } catch {
+        if (!mongoose.isValidObjectId(id)) {
             return NextResponse.json({ error: "Invalid blog ID" }, { status: 400 });
         }
+
+        await ConnectDB();
+        const blog = await BlogModel.findByIdAndDelete(id);
 
         if (!blog) {
             return NextResponse.json({ error: "Blog not found" }, { status: 404 });
         }
-
-        await BlogModel.findByIdAndDelete(id);
 
         // Clean up the image
         if (blog.image) {
@@ -129,7 +146,6 @@ export async function DELETE(request) {
                 try {
                     const imagekit = getImageKit();
                     await imagekit.deleteFile(blog.imageFileId);
-                    console.log("ImageKit file deleted:", blog.imageFileId);
                 } catch (error) {
                     console.error("Blog deleted, but ImageKit cleanup failed:", error.message);
                 }
@@ -151,10 +167,7 @@ export async function DELETE(request) {
             message: "Blog deleted successfully",
         });
     } catch (error) {
-        console.error("DELETE /api/blog error:", error.message);
-        return NextResponse.json(
-            { error: error.message || "Failed to delete blog" },
-            { status: 500 }
-        );
+        console.error("DELETE /api/blog error:", error);
+        return NextResponse.json({ error: "Failed to delete blog" }, { status: 500 });
     }
 }

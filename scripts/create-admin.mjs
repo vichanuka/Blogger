@@ -1,6 +1,7 @@
-// Creates an admin account. Run from the project root:
+// Creates an admin account, or resets an existing admin's password. Run from the project root:
 //
 //   npm run create-admin -- you@example.com
+//   npm run create-admin -- you@example.com --reset
 //
 // The password is read from the ADMIN_PASSWORD environment variable if set
 // (useful on a server / CI), otherwise you are prompted for it with hidden input.
@@ -46,9 +47,15 @@ async function getPassword() {
 }
 
 async function main() {
-  const email = (process.argv[2] || process.env.ADMIN_EMAIL || "").toLowerCase().trim();
+  const args = process.argv.slice(2);
+  const reset = args.includes("--reset");
+  const email = (args.find((arg) => !arg.startsWith("--")) || process.env.ADMIN_EMAIL || "").toLowerCase().trim();
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    fail("Usage: npm run create-admin -- <email>   (or set ADMIN_EMAIL)");
+    fail(
+      "Usage:\n" +
+        "  npm run create-admin -- <email>           create a new admin\n" +
+        "  npm run create-admin -- <email> --reset   set a new password for an existing admin"
+    );
   }
 
   const uri = process.env.MONGODB_URI;
@@ -64,6 +71,13 @@ async function main() {
     // Make sure the unique index on email exists, so the database itself
     // rejects duplicates even if this script runs twice at the same time.
     await AdminModel.init();
+
+    if (reset) {
+      const result = await AdminModel.updateOne({ email }, { $set: { password: hashPassword(password) } });
+      if (result.matchedCount === 0) fail(`No admin with email ${email} exists. Run without --reset to create one.`);
+      console.log(`\n✔ Password for ${email} has been reset. You can now log in at /admin/login.`);
+      return;
+    }
 
     if (await AdminModel.exists({ email })) {
       fail(`An admin with email ${email} already exists. Nothing was changed.`);
