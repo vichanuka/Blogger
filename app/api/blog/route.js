@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { unlink } from "fs/promises";
 import path from "path";
 import mongoose from "mongoose";
-import BlogModel from "@/lib/models/BlogModels";
+import BlogModel, { BLOG_STATUSES } from "@/lib/models/BlogModels";
 import { verifyAdminSession, unauthorizedResponse } from "@/lib/auth/guard";
 import { getImageKit } from "@/lib/config/imagekit";
 import { sanitizeBlogHtml, toPlainExcerpt } from "@/lib/sanitize";
@@ -18,16 +18,34 @@ function safeFileName(name) {
 }
 
 // API endpoint for fetching blogs
+//   GET /api/blog              published posts (everyone)
+//   GET /api/blog?all=1        all posts including drafts (admin only)
+//   GET /api/blog?id=<id>      one post by id
+//   GET /api/blog?slug=<slug>  one post by slug
+// Drafts are returned only to a logged-in admin (so they can preview them);
+// everyone else gets 404, as if the post did not exist.
 export async function GET(request) {
     try {
-        await ConnectDB();
-        const blogId = request.nextUrl.searchParams.get('id');
+        const params = request.nextUrl.searchParams;
+        const blogId = params.get('id');
+        const slug = params.get('slug');
+        const wantsAll = params.get('all') === '1';
+        const isAdmin = Boolean(await verifyAdminSession(request));
 
-        if (blogId) {
-            if (!mongoose.isValidObjectId(blogId)) {
-                return NextResponse.json({ error: "Invalid blog ID" }, { status: 400 });
+        if (blogId || slug) {
+            let filter;
+            if (blogId) {
+                if (!mongoose.isValidObjectId(blogId)) {
+                    return NextResponse.json({ error: "Invalid blog ID" }, { status: 400 });
+                }
+                filter = { _id: blogId };
+            } else {
+                filter = { slug: slug.toLowerCase().trim() };
             }
-            const blog = await BlogModel.findById(blogId).lean();
+            if (!isAdmin) filter.status = "published";
+
+            await ConnectDB();
+            const blog = await BlogModel.findOne(filter).lean();
             if (!blog) {
                 return NextResponse.json({ error: "Blog not found" }, { status: 404 });
             }
@@ -35,7 +53,13 @@ export async function GET(request) {
             return NextResponse.json({ ...blog, description: sanitizeBlogHtml(blog.description) });
         }
 
-        const blogs = await BlogModel.find({}).sort({ date: -1 }).lean();
+        if (wantsAll && !isAdmin) {
+            return unauthorizedResponse("Admin authentication required to list drafts");
+        }
+
+        await ConnectDB();
+        const listFilter = wantsAll ? {} : { status: "published" };
+        const blogs = await BlogModel.find(listFilter).sort({ date: -1 }).lean();
         return NextResponse.json({
             blogs: blogs.map((blog) => ({
                 ...blog,
@@ -99,8 +123,6 @@ export async function POST(request) {
             description,
             image: uploadResponse.url,
             imageFileId: uploadResponse.fileId,
-            // Posts go live immediately until the draft workflow (Phase 2, step 3) adds a choice.
-            status: "published",
         };
 
         // Pick a free slug. If another post grabbed the same slug in the meantime,
@@ -117,7 +139,7 @@ export async function POST(request) {
 
         return NextResponse.json({
             success: true,
-            message: "Blog created successfully",
+            message: data.status === "published" ? "Blog published" : "Draft saved",
         });
     } catch (error) {
         console.error("POST /api/blog error:", error);
@@ -125,6 +147,56 @@ export async function POST(request) {
             { success: false, message: "Failed to create blog. Please try again." },
             { status: 500 }
         );
+    }
+}
+
+// API endpoint for publishing / unpublishing a blog
+//   PATCH /api/blog?id=<id>   body: { "status": "draft" | "published" }
+export async function PATCH(request) {
+    const admin = await verifyAdminSession(request);
+    if (!admin) {
+        return unauthorizedResponse("Admin authentication required to change blog status");
+    }
+
+    try {
+        const id = request.nextUrl.searchParams.get('id');
+        if (!id || !mongoose.isValidObjectId(id)) {
+            return NextResponse.json({ success: false, message: "A valid blog ID is required" }, { status: 400 });
+        }
+
+        let body;
+        try {
+            body = await request.json();
+        } catch {
+            return NextResponse.json({ success: false, message: "Invalid request body" }, { status: 400 });
+        }
+
+        const status = body?.status;
+        if (!BLOG_STATUSES.includes(status)) {
+            return NextResponse.json(
+                { success: false, message: `Status must be one of: ${BLOG_STATUSES.join(", ")}` },
+                { status: 400 }
+            );
+        }
+
+        await ConnectDB();
+        const blog = await BlogModel.findByIdAndUpdate(
+            id,
+            { $set: { status } },
+            { new: true, runValidators: true, projection: { _id: 1, status: 1 } }
+        );
+        if (!blog) {
+            return NextResponse.json({ success: false, message: "Blog not found" }, { status: 404 });
+        }
+
+        return NextResponse.json({
+            success: true,
+            message: status === "published" ? "Blog published" : "Blog moved to drafts",
+            blog: { _id: blog._id, status: blog.status },
+        });
+    } catch (error) {
+        console.error("PATCH /api/blog error:", error);
+        return NextResponse.json({ success: false, message: "Failed to update blog status" }, { status: 500 });
     }
 }
 

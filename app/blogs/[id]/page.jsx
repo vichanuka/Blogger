@@ -9,13 +9,20 @@ import React, { use, useEffect, useState } from "react";
 const Page = ({ params }) => {
   const { id } = use(params);
   const [data, setData] = useState(null);
+  const [notFound, setNotFound] = useState(false);
 
   const fetchBlogData = async () => {
     try {
       const response = await axios.get('/api/blog', { params: { id } });
       setData(response.data.blog || response.data);
     } catch (error) {
-      console.error("Error fetching blog data:", error);
+      // 404 = no such post, or a draft viewed by someone who is not an admin.
+      const status = error.response?.status;
+      if (status === 404 || status === 400) {
+        setNotFound(true);
+      } else {
+        console.error("Error fetching blog data:", error);
+      }
     }
   };
 
@@ -24,6 +31,17 @@ const Page = ({ params }) => {
       fetchBlogData();
     }
   }, [id]);
+
+  // Must come after all hooks (React requires hooks to run in the same order every render).
+  if (notFound) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-5 text-center">
+        <h1 className="text-3xl font-semibold">Blog not found</h1>
+        <p className="text-gray-600">This post doesn&apos;t exist or isn&apos;t published yet.</p>
+        <Link href="/" className="border border-black px-5 py-2 font-medium shadow-[-5px_5px_0px_#000000]">Back to home</Link>
+      </div>
+    );
+  }
 
 return(data?<>
   <div className="bg-gray-200 py-5 px-5 md:px-12 lg:px-28">

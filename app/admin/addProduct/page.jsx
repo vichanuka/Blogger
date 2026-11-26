@@ -7,6 +7,7 @@ import { assets } from '@/Assets/assets';
 
 const Page = () => {
   const [image, setImage] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
   const [data, setData] = useState({
     title: '',
     description: '',
@@ -25,6 +26,10 @@ const Page = () => {
 
   const onSubmitHandler = async (e) => {
     e.preventDefault();
+    if (submitting) return;
+
+    // Which button was clicked: "draft" (Save draft) or "published" (Publish).
+    const status = e.nativeEvent.submitter?.value === 'published' ? 'published' : 'draft';
 
     if (!image) {
       toast.error('Please upload a blog thumbnail');
@@ -38,7 +43,9 @@ const Page = () => {
     formData.append('author', data.author);
     formData.append('author_img', data.authorImg);
     formData.append('image', image);
+    formData.append('status', status);
 
+    setSubmitting(true);
     try {
       const response = await axios.post('/api/blog', formData);
 
@@ -58,6 +65,8 @@ const Page = () => {
       }
     } catch (error) {
       toast.error(error.response?.data?.message || 'Something went wrong');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -83,7 +92,14 @@ const Page = () => {
       </select>
       <br></br>
     
-      <button type="submit" className=' h-12 bg-black text-white mt-8 w-40 flex items-center justify-center '>ADD</button>
+      <div className='flex gap-4 mt-8'>
+        <button type="submit" name="status" value="draft" disabled={submitting} className='h-12 w-40 border border-black bg-white text-black flex items-center justify-center disabled:opacity-60 disabled:cursor-wait'>
+          {submitting ? 'Saving…' : 'Save draft'}
+        </button>
+        <button type="submit" name="status" value="published" disabled={submitting} className='h-12 w-40 bg-black text-white flex items-center justify-center disabled:opacity-60 disabled:cursor-wait'>
+          {submitting ? 'Saving…' : 'Publish'}
+        </button>
+      </div>
     </form>
   </>
   )
