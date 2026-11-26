@@ -3,24 +3,9 @@ import React from 'react'
 import Image from 'next/image'
 import { assets } from '@/Assets/assets'
 import Link from 'next/link'
-import axios from 'axios'
-import { useRouter } from 'next/navigation'
-import { toast } from 'react-toastify'
+import LogoutButton from './LogoutButton'
 
 const Sidebar = () => {
-    const router = useRouter();
-
-    const handleLogout = async () => {
-        try {
-            await axios.post('/api/auth/logout');
-            toast.success("Logged out successfully");
-            router.push('/admin/login');
-            router.refresh();
-        } catch (error) {
-            toast.error("Logout failed");
-        }
-    };
-
     return (
         <div className='flex flex-col bg-slate-100 min-h-screen'>
             <div className='px-2 sm:pl-14 py-3 border-b border-r border-black'>
@@ -45,14 +30,10 @@ const Sidebar = () => {
                         <p className='hidden sm:block'>Subscriptions</p>
                     </Link>
 
-                    <button
-                        onClick={handleLogout}
-                        type="button"
-                        className='flex items-center border border-black gap-3 font-medium px-3 py-2 bg-red-50 text-red-600 hover:bg-red-100 shadow-[-5px_5px_0px_#000000] mt-8 text-left cursor-pointer'
-                    >
+                    <LogoutButton className='flex items-center border border-black gap-3 font-medium px-3 py-2 bg-red-50 text-red-600 hover:bg-red-100 shadow-[-5px_5px_0px_#000000] mt-8 text-left'>
                         <span className='w-7 text-center font-bold text-lg'>&#x2192;</span>
                         <p className='hidden sm:block'>Logout</p>
-                    </button>
+                    </LogoutButton>
                 </div>
             </div>
         </div>

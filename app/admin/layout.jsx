@@ -1,5 +1,6 @@
 'use client'
 import Sidebar from "@/Components/AdminComponents/Sidebar";
+import LogoutButton from "@/Components/AdminComponents/LogoutButton";
 import Image from "next/image";
 import { assets } from "@/Assets/assets";
 import { ToastContainer } from 'react-toastify';
@@ -68,7 +69,10 @@ export default function AdminLayout({ children }) {
             <div className="flex flex-col w-full">
                 <div className="flex justify-between items-center w-full py-3 max-h-[60px] px-6 sm:px-12 border-b border-black">
                     <h3 className="font-medium">Admin Panel</h3>
-                    <Image src={assets.profile_icon} alt="profile" width={40} />
+                    <div className="flex items-center gap-4">
+                        <LogoutButton className="border border-black px-3 py-1.5 text-sm font-medium bg-white hover:bg-red-50 hover:text-red-600 shadow-[-3px_3px_0px_#000000]" />
+                        <Image src={assets.profile_icon} alt="profile" width={40} />
+                    </div>
                 </div>
                 {children}
             </div>
