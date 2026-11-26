@@ -7,7 +7,7 @@ import BlogModel, { BLOG_STATUSES } from "@/lib/models/BlogModels";
 import { verifyAdminSession, unauthorizedResponse } from "@/lib/auth/guard";
 import { getImageKit } from "@/lib/config/imagekit";
 import { sanitizeBlogHtml, toPlainExcerpt } from "@/lib/sanitize";
-import { validateBlogFields, validateImageFile } from "@/lib/validation";
+import { validateBlogFields, validateImageFile, BLOG_CATEGORIES } from "@/lib/validation";
 import { generateUniqueSlug } from "@/lib/slug";
 
 // Strip anything that is not a plain letter, digit, dot, dash or underscore from
@@ -15,6 +15,14 @@ import { generateUniqueSlug } from "@/lib/slug";
 function safeFileName(name) {
     const cleaned = `${name}`.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-100);
     return cleaned || "image";
+}
+
+const DEFAULT_PAGE_SIZE = 9;
+const MAX_PAGE_SIZE = 50;
+
+function parsePositiveInt(value, fallback) {
+    const n = Number.parseInt(value, 10);
+    return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
 function badRequest(message) {
@@ -92,8 +100,10 @@ async function deleteStoredImage({ image, imageFileId }) {
 }
 
 // API endpoint for fetching blogs
-//   GET /api/blog              published posts (everyone)
+//   GET /api/blog              published posts (everyone), newest first
 //   GET /api/blog?all=1        all posts including drafts (admin only)
+//       list options: &page=1 &limit=9 (max 50) &category=Startup
+//       list response: { blogs, page, limit, total, totalPages }  (blogs carry an excerpt, not the full body)
 //   GET /api/blog?id=<id>      one post by id
 //   GET /api/blog?slug=<slug>  one post by slug
 // Drafts are returned only to a logged-in admin (so they can preview them);
@@ -131,15 +141,40 @@ export async function GET(request) {
             return unauthorizedResponse("Admin authentication required to list drafts");
         }
 
-        await ConnectDB();
+        // Paging and category filter run in the database, not in the browser.
+        const page = parsePositiveInt(params.get('page'), 1);
+        const limit = Math.min(parsePositiveInt(params.get('limit'), DEFAULT_PAGE_SIZE), MAX_PAGE_SIZE);
+        const category = params.get('category');
+
         const listFilter = wantsAll ? {} : { status: "published" };
-        const blogs = await BlogModel.find(listFilter).sort({ date: -1 }).lean();
+        if (category && category !== "All") {
+            if (!BLOG_CATEGORIES.includes(category)) {
+                return NextResponse.json({ error: `Unknown category: ${category}` }, { status: 400 });
+            }
+            listFilter.category = category;
+        }
+
+        await ConnectDB();
+        const [total, blogs] = await Promise.all([
+            BlogModel.countDocuments(listFilter),
+            BlogModel.find(listFilter)
+                // _id as a tie-breaker keeps the order stable, so posts don't repeat or vanish between pages.
+                .sort({ date: -1, _id: -1 })
+                .skip((page - 1) * limit)
+                .limit(limit)
+                .lean(),
+        ]);
+
         return NextResponse.json({
-            blogs: blogs.map((blog) => ({
+            // The list only needs a preview, so the full post body is not sent.
+            blogs: blogs.map(({ description, ...blog }) => ({
                 ...blog,
-                description: sanitizeBlogHtml(blog.description),
-                excerpt: toPlainExcerpt(blog.description),
+                excerpt: toPlainExcerpt(description),
             })),
+            page,
+            limit,
+            total,
+            totalPages: Math.max(1, Math.ceil(total / limit)),
         });
     } catch (error) {
         console.error("GET /api/blog error:", error);

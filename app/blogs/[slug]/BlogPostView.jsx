@@ -4,33 +4,29 @@ import Footer from "@/Components/Footer";
 import axios from "axios";
 import Image from "next/image";
 import Link from "next/link";
-import React, { use, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 
-const Page = ({ params }) => {
-  const { id } = use(params);
+// Renders one blog post, loaded by its slug. The server page (page.jsx) handles old id links first.
+const BlogPostView = ({ slug }) => {
   const [data, setData] = useState(null);
   const [notFound, setNotFound] = useState(false);
 
-  const fetchBlogData = async () => {
-    try {
-      const response = await axios.get('/api/blog', { params: { id } });
-      setData(response.data.blog || response.data);
-    } catch (error) {
-      // 404 = no such post, or a draft viewed by someone who is not an admin.
-      const status = error.response?.status;
-      if (status === 404 || status === 400) {
-        setNotFound(true);
-      } else {
-        console.error("Error fetching blog data:", error);
-      }
-    }
-  };
-
   useEffect(() => {
-    if (id) {
-      fetchBlogData();
-    }
-  }, [id]);
+    let cancelled = false;
+    axios.get('/api/blog', { params: { slug } })
+      .then((response) => { if (!cancelled) setData(response.data); })
+      .catch((error) => {
+        if (cancelled) return;
+        // 404 = no such post, or a draft viewed by someone who is not an admin.
+        const status = error.response?.status;
+        if (status === 404 || status === 400) {
+          setNotFound(true);
+        } else {
+          console.error("Error fetching blog data:", error);
+        }
+      });
+    return () => { cancelled = true; };
+  }, [slug]);
 
   // Must come after all hooks (React requires hooks to run in the same order every render).
   if (notFound) {
@@ -80,4 +76,4 @@ return(data?<>
 );
 }
 
-export default Page
+export default BlogPostView

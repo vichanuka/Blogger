@@ -12,7 +12,7 @@ const StatusBadge = ({ status }) => {
     );
 };
 
-const BlogTableItem = ({ authorImg, title, author, date, status, mongoId, deleteBlog, toggleStatus, busy }) => {
+const BlogTableItem = ({ authorImg, title, author, date, status, slug, mongoId, deleteBlog, toggleStatus, busy }) => {
     const blogDate = new Date(date);
     const published = status === 'published';
 
@@ -24,7 +24,7 @@ const BlogTableItem = ({ authorImg, title, author, date, status, mongoId, delete
             </th>
             <td className='px-6 py-4'>
                 {/* Admins can open drafts too, to preview them. */}
-                <Link href={`/blogs/${mongoId}`} target='_blank' className='hover:underline'>
+                <Link href={`/blogs/${slug}`} target='_blank' className='hover:underline'>
                     {title ? title : "No title"}
                 </Link>
             </td>

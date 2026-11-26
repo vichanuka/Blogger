@@ -1,22 +1,42 @@
 'use client'
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useCallback } from 'react'
 import BlogTableItem from '@/Components/AdminComponents/BlogTableItem'
 import axios from 'axios'
 import { toast } from 'react-toastify'
 
+const PAGE_SIZE = 10
+
 const Page = () => {
   const [blogs, setBlogs] = useState([])
+  const [page, setPage] = useState(1)
+  const [totalPages, setTotalPages] = useState(1)
+  const [total, setTotal] = useState(0)
   const [busyId, setBusyId] = useState(null) // row with a request in flight
+  const [reloadToken, setReloadToken] = useState(0) // bump to re-fetch the current page
 
-  const fetchBlogs = async () => {
-    try {
-      // all=1 includes drafts (admin only)
-      const response = await axios.get('/api/blog', { params: { all: 1 } })
-      setBlogs(response.data.blogs)
-    } catch (error) {
-      toast.error(error.response?.data?.error || 'Failed to load blogs')
-    }
-  }
+  // Load the current page (all=1 includes drafts, admin only).
+  useEffect(() => {
+    let cancelled = false
+    axios.get('/api/blog', { params: { all: 1, page, limit: PAGE_SIZE } })
+      .then((response) => {
+        if (cancelled) return
+        const data = response.data
+        // The last page became empty (e.g. after a delete): step back one page.
+        if (data.blogs.length === 0 && page > 1) {
+          setPage(page - 1)
+          return
+        }
+        setBlogs(data.blogs)
+        setTotalPages(data.totalPages)
+        setTotal(data.total)
+      })
+      .catch((error) => {
+        if (!cancelled) toast.error(error.response?.data?.error || 'Failed to load blogs')
+      })
+    return () => { cancelled = true }
+  }, [page, reloadToken])
+
+  const reload = useCallback(() => setReloadToken((t) => t + 1), [])
 
   const deleteBlog = async (mongoId) => {
     setBusyId(mongoId)
@@ -29,7 +49,7 @@ const Page = () => {
       toast.error(error.response?.data?.error || 'Failed to delete blog')
     } finally {
       setBusyId(null)
-      await fetchBlogs()
+      reload()
     }
   }
 
@@ -47,16 +67,10 @@ const Page = () => {
     }
   }
 
-  useEffect(() => {
-    fetchBlogs()
-  }, [])
-
-  const draftCount = blogs.filter((blog) => blog.status !== 'published').length
-
   return (
     <div className='flex-1 pt-5 px-5 sm:pt-12 sm:pl-16'>
-      <h1>All blogs <span className='text-sm text-gray-500'>({blogs.length} total, {draftCount} draft{draftCount === 1 ? '' : 's'})</span></h1>
-      <div className='relative h-[80vh] max-w-[950px] overflow-x-auto mt-4 border border-gray-400 scrollbar-hide'>
+      <h1>All blogs <span className='text-sm text-gray-500'>({total} total)</span></h1>
+      <div className='relative h-[75vh] max-w-[950px] overflow-x-auto mt-4 border border-gray-400 scrollbar-hide'>
         <table className='w-full text-sm text-gray-500'>
           <thead className='text-sm text-gray-700 text-left uppercase bg-gray-50'>
             <tr>
@@ -82,6 +96,7 @@ const Page = () => {
               <BlogTableItem
                 key={item._id}
                 mongoId={item._id}
+                slug={item.slug}
                 title={item.title}
                 author={item.author}
                 authorImg={item.authorImg}
@@ -95,6 +110,28 @@ const Page = () => {
           </tbody>
         </table>
       </div>
+
+      {totalPages > 1 && (
+        <div className='flex items-center gap-4 max-w-[950px] mt-4 mb-8'>
+          <button
+            type='button'
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            disabled={page <= 1}
+            className='border border-black px-3 py-1 text-sm bg-white disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed'
+          >
+            ← Previous
+          </button>
+          <span className='text-sm text-gray-600'>Page {page} of {totalPages}</span>
+          <button
+            type='button'
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            disabled={page >= totalPages}
+            className='border border-black px-3 py-1 text-sm bg-white disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed'
+          >
+            Next →
+          </button>
+        </div>
+      )}
     </div>
   )
 }

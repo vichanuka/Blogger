@@ -1,41 +1,111 @@
 import React, { useState, useEffect } from 'react'
 import BlogItem from './BlogItem'
-import { blog_data } from '@/Assets/assets'
 import axios from 'axios';
 
-const BlogList = () => {
-    const [menu, setMenu] = useState("All");
-    const [blogs, setBlogs] = useState([]);
+const CATEGORIES = ['All', 'Technology', 'Startup', 'Lifestyle'];
+const PAGE_SIZE = 9;
 
-    const fetchBlogs = async () => {
+const fetchPage = async (category, page) => {
+    const response = await axios.get('/api/blog', {
+        params: { page, limit: PAGE_SIZE, ...(category !== 'All' && { category }) },
+    });
+    return response.data; // { blogs, page, totalPages, total }
+};
+
+const BlogList = () => {
+    const [menu, setMenu] = useState('All');
+    const [blogs, setBlogs] = useState([]);
+    const [page, setPage] = useState(1);
+    const [totalPages, setTotalPages] = useState(1);
+    const [loadedCategory, setLoadedCategory] = useState(null); // category the list currently shows
+    const [loadingMore, setLoadingMore] = useState(false);
+    const [error, setError] = useState(false);
+
+    // Load the first page whenever the category changes. The server does the filtering.
+    useEffect(() => {
+        let cancelled = false; // ignore a slow response if the user already switched category
+        fetchPage(menu, 1)
+            .then((data) => {
+                if (cancelled) return;
+                setBlogs(data.blogs);
+                setPage(data.page);
+                setTotalPages(data.totalPages);
+                setLoadedCategory(menu);
+                setError(false);
+            })
+            .catch((err) => {
+                if (cancelled) return;
+                console.error('Error fetching blogs:', err);
+                setLoadedCategory(menu);
+                setError(true);
+            });
+        return () => { cancelled = true; };
+    }, [menu]);
+
+    const loadMore = async () => {
+        if (loadingMore) return;
+        setLoadingMore(true);
         try {
-            const response = await axios.get('/api/blog');
-            setBlogs(response.data.blogs);
-            console.log('Fetched blogs:', response.data.blogs);
-        } catch (error) {
-            console.error('Error fetching blogs:', error);
+            const data = await fetchPage(menu, page + 1);
+            // Skip posts already shown, in case a new post shifted the pages in between.
+            setBlogs((prev) => {
+                const seen = new Set(prev.map((b) => b._id));
+                return [...prev, ...data.blogs.filter((b) => !seen.has(b._id))];
+            });
+            setPage(data.page);
+            setTotalPages(data.totalPages);
+        } catch (err) {
+            console.error('Error loading more blogs:', err);
+        } finally {
+            setLoadingMore(false);
         }
     };
-    useEffect(() => {
-        fetchBlogs();
-    }, []);
+
+    const loading = loadedCategory !== menu;
 
     return (
         <div>
             <div className='flex justify-center gap-6 my-10'>
-                <button onClick={() => setMenu('All')} className={menu === "All" ? 'bg-black text-white py-1 px-4 rounded-small' : ""}>All</button>
-                <button onClick={() => setMenu('Technology')} className={menu === "Technology" ? 'bg-black text-white py-1 px-4 rounded-small' : ""}>Technology</button>
-                <button onClick={() => setMenu('Startup')} className={menu === "Startup" ? 'bg-black text-white py-1 px-4 rounded-small' : ""}>Startup</button>
-                <button onClick={() => setMenu('Lifestyle')} className={menu === "Lifestyle" ? 'bg-black text-white py-1 px-4 rounded-small' : ""}>Lifestyle</button>
+                {CATEGORIES.map((category) => (
+                    <button
+                        key={category}
+                        type='button'
+                        onClick={() => setMenu(category)}
+                        aria-pressed={menu === category}
+                        className={menu === category ? 'bg-black text-white py-1 px-4 rounded-small' : ''}
+                    >
+                        {category}
+                    </button>
+                ))}
             </div>
-            <div className='flex flex-wrap justify-around gap-1 gap-y-10 mb-16 xl:mx-24'>
-                {blogs.filter((item) => menu === "All" ? true : item.category === menu).map((item) => {
-                    return <BlogItem key={item._id} id={item._id} image={item.image} title={item.title} excerpt={item.excerpt} category={item.category} />
-                })}
+
+            <div className={`flex flex-wrap justify-around gap-1 gap-y-10 mb-10 xl:mx-24 transition-opacity ${loading ? 'opacity-50' : ''}`}>
+                {blogs.map((item) => (
+                    <BlogItem key={item._id} slug={item.slug} image={item.image} title={item.title} excerpt={item.excerpt} category={item.category} />
+                ))}
             </div>
+
+            {!loading && error && (
+                <p className='text-center text-gray-500 mb-16'>Couldn&apos;t load posts. Please refresh the page.</p>
+            )}
+            {!loading && !error && blogs.length === 0 && (
+                <p className='text-center text-gray-500 mb-16'>No posts in this category yet.</p>
+            )}
+
+            {!loading && page < totalPages && (
+                <div className='flex justify-center mb-16'>
+                    <button
+                        type='button'
+                        onClick={loadMore}
+                        disabled={loadingMore}
+                        className='border border-black px-6 py-2 font-medium bg-white shadow-[-5px_5px_0px_#000000] disabled:opacity-60 disabled:cursor-wait'
+                    >
+                        {loadingMore ? 'Loading…' : 'Load more'}
+                    </button>
+                </div>
+            )}
         </div>
     );
 };
 
 export default BlogList;
-    

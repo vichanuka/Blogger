@@ -60,7 +60,7 @@ const Page = ({ params }) => {
         <span className={`px-2 py-0.5 text-xs font-semibold border ${blog.status === 'published' ? 'bg-green-50 text-green-700 border-green-700' : 'bg-yellow-50 text-yellow-800 border-yellow-700'}`}>
           {blog.status === 'published' ? 'Published' : 'Draft'}
         </span>
-        <Link href={`/blogs/${blog._id}`} target='_blank' className='text-sm underline text-gray-600'>View</Link>
+        <Link href={`/blogs/${blog.slug}`} target='_blank' className='text-sm underline text-gray-600'>View</Link>
       </div>
       {/* key: start a fresh form if a different blog is loaded */}
       <BlogForm key={blog._id} mode="edit" initialData={blog} onSubmit={updateBlog} />
