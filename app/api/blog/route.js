@@ -9,6 +9,15 @@ import { getImageKit } from "@/lib/config/imagekit";
 import { sanitizeBlogHtml, toPlainExcerpt } from "@/lib/sanitize";
 import { validateBlogFields, validateImageFile, BLOG_CATEGORIES } from "@/lib/validation";
 import { generateUniqueSlug } from "@/lib/slug";
+import {
+    DEFAULT_PAGE_SIZE,
+    MAX_PAGE_SIZE,
+    findBlog,
+    findBlogPage,
+    getPublishedBlogBySlug,
+    getPublishedBlogPage,
+    revalidateBlogs,
+} from "@/lib/blogs";
 
 // Strip anything that is not a plain letter, digit, dot, dash or underscore from
 // uploaded file names before they are used as the ImageKit file name.
@@ -16,9 +25,6 @@ function safeFileName(name) {
     const cleaned = `${name}`.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-100);
     return cleaned || "image";
 }
-
-const DEFAULT_PAGE_SIZE = 9;
-const MAX_PAGE_SIZE = 50;
 
 function parsePositiveInt(value, fallback) {
     const n = Number.parseInt(value, 10);
@@ -117,24 +123,20 @@ export async function GET(request) {
         const isAdmin = Boolean(await verifyAdminSession(request));
 
         if (blogId || slug) {
-            let filter;
-            if (blogId) {
-                if (!mongoose.isValidObjectId(blogId)) {
-                    return NextResponse.json({ error: "Invalid blog ID" }, { status: 400 });
-                }
-                filter = { _id: blogId };
-            } else {
-                filter = { slug: slug.toLowerCase().trim() };
+            if (blogId && !mongoose.isValidObjectId(blogId)) {
+                return NextResponse.json({ error: "Invalid blog ID" }, { status: 400 });
             }
-            if (!isAdmin) filter.status = "published";
+            // Admins read straight from the database (they may be previewing a draft);
+            // everyone else gets the cached published copy when looking up by slug.
+            let blog;
+            if (isAdmin) blog = await findBlog({ id: blogId, slug, includeDrafts: true });
+            else if (blogId) blog = await findBlog({ id: blogId });
+            else blog = await getPublishedBlogBySlug(slug.toLowerCase().trim());
 
-            await ConnectDB();
-            const blog = await BlogModel.findOne(filter).lean();
             if (!blog) {
                 return NextResponse.json({ error: "Blog not found" }, { status: 404 });
             }
-            // Sanitize on the way out too, so posts saved before sanitizing existed are safe.
-            return NextResponse.json({ ...blog, description: sanitizeBlogHtml(blog.description) });
+            return NextResponse.json(blog);
         }
 
         if (wantsAll && !isAdmin) {
@@ -144,38 +146,16 @@ export async function GET(request) {
         // Paging and category filter run in the database, not in the browser.
         const page = parsePositiveInt(params.get('page'), 1);
         const limit = Math.min(parsePositiveInt(params.get('limit'), DEFAULT_PAGE_SIZE), MAX_PAGE_SIZE);
-        const category = params.get('category');
-
-        const listFilter = wantsAll ? {} : { status: "published" };
-        if (category && category !== "All") {
-            if (!BLOG_CATEGORIES.includes(category)) {
-                return NextResponse.json({ error: `Unknown category: ${category}` }, { status: 400 });
-            }
-            listFilter.category = category;
+        let category = params.get('category');
+        if (category === "All") category = null;
+        if (category && !BLOG_CATEGORIES.includes(category)) {
+            return NextResponse.json({ error: `Unknown category: ${category}` }, { status: 400 });
         }
 
-        await ConnectDB();
-        const [total, blogs] = await Promise.all([
-            BlogModel.countDocuments(listFilter),
-            BlogModel.find(listFilter)
-                // _id as a tie-breaker keeps the order stable, so posts don't repeat or vanish between pages.
-                .sort({ date: -1, _id: -1 })
-                .skip((page - 1) * limit)
-                .limit(limit)
-                .lean(),
-        ]);
-
-        return NextResponse.json({
-            // The list only needs a preview, so the full post body is not sent.
-            blogs: blogs.map(({ description, ...blog }) => ({
-                ...blog,
-                excerpt: toPlainExcerpt(description),
-            })),
-            page,
-            limit,
-            total,
-            totalPages: Math.max(1, Math.ceil(total / limit)),
-        });
+        const result = wantsAll
+            ? await findBlogPage({ includeDrafts: true, category, page, limit })
+            : await getPublishedBlogPage({ category, page, limit });
+        return NextResponse.json(result);
     } catch (error) {
         console.error("GET /api/blog error:", error);
         return NextResponse.json({ error: "Failed to load blogs" }, { status: 500 });
@@ -214,6 +194,7 @@ export async function POST(request) {
             await deleteStoredImage(uploaded);
             throw error;
         }
+        revalidateBlogs();
 
         return NextResponse.json({
             success: true,
@@ -276,6 +257,7 @@ export async function PUT(request) {
             return NextResponse.json({ success: false, message: "Blog not found" }, { status: 404 });
         }
 
+        revalidateBlogs();
         if (uploaded) await deleteStoredImage(existing);
 
         return NextResponse.json({
@@ -330,6 +312,7 @@ export async function PATCH(request) {
         if (!blog) {
             return NextResponse.json({ success: false, message: "Blog not found" }, { status: 404 });
         }
+        revalidateBlogs();
 
         return NextResponse.json({
             success: true,
@@ -366,6 +349,7 @@ export async function DELETE(request) {
             return NextResponse.json({ error: "Blog not found" }, { status: 404 });
         }
 
+        revalidateBlogs();
         await deleteStoredImage(blog);
 
         return NextResponse.json({

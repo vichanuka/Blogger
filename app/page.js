@@ -1,17 +1,21 @@
-"use client";
 import BlogList from "@/Components/BlogList";
 import Footer from "@/Components/Footer";
 import Header from "@/Components/Header";
 import { ToastContainer } from "react-toastify";
+import { DEFAULT_PAGE_SIZE, getPublishedBlogPage } from "@/lib/blogs";
 
-export default function Home() {
+// Server component: the first page of posts is loaded here and sent as HTML, so readers and
+// search engines see the posts straight away. BlogList (client) takes over for the category
+// filter and "Load more". The data is cached and refreshed whenever a post changes.
+export default async function Home() {
+  const initialPage = await getPublishedBlogPage({ page: 1, limit: DEFAULT_PAGE_SIZE });
+
   return (
     <>
-    <ToastContainer theme="dark"/>
-    <Header/>
-    <BlogList/>
-    <Footer/>
-
+      <ToastContainer theme="dark" />
+      <Header />
+      <BlogList initialPage={initialPage} />
+      <Footer />
     </>
   );
 }

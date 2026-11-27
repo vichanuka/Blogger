@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react'
+'use client'
+import React, { useState, useEffect, useRef } from 'react'
 import BlogItem from './BlogItem'
 import axios from 'axios';
 
@@ -12,17 +13,28 @@ const fetchPage = async (category, page) => {
     return response.data; // { blogs, page, totalPages, total }
 };
 
-const BlogList = () => {
+/**
+ * initialPage  first page of "All" posts, rendered on the server ({ blogs, page, totalPages }).
+ *              When given, the list shows it immediately instead of fetching on load.
+ */
+const BlogList = ({ initialPage = null }) => {
     const [menu, setMenu] = useState('All');
-    const [blogs, setBlogs] = useState([]);
-    const [page, setPage] = useState(1);
-    const [totalPages, setTotalPages] = useState(1);
-    const [loadedCategory, setLoadedCategory] = useState(null); // category the list currently shows
+    const [blogs, setBlogs] = useState(initialPage?.blogs ?? []);
+    const [page, setPage] = useState(initialPage?.page ?? 1);
+    const [totalPages, setTotalPages] = useState(initialPage?.totalPages ?? 1);
+    // Category the list currently shows (null = nothing loaded yet).
+    const [loadedCategory, setLoadedCategory] = useState(initialPage ? 'All' : null);
+    // The server already sent the first "All" page, so the first effect run has nothing to fetch.
+    const skipInitialFetch = useRef(Boolean(initialPage));
     const [loadingMore, setLoadingMore] = useState(false);
     const [error, setError] = useState(false);
 
     // Load the first page whenever the category changes. The server does the filtering.
     useEffect(() => {
+        if (skipInitialFetch.current) {
+            skipInitialFetch.current = false;
+            return;
+        }
         let cancelled = false; // ignore a slow response if the user already switched category
         fetchPage(menu, 1)
             .then((data) => {
