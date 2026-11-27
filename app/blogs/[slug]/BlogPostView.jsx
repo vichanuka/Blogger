@@ -1,5 +1,8 @@
 import { assets } from "@/Assets/assets";
 import Footer from "@/Components/Footer";
+import { SubscribeCta } from "@/Components/Header";
+import ShareButtons from "@/Components/ShareButtons";
+import { SITE_NAME, getSiteUrl } from "@/lib/site";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -9,6 +12,8 @@ import Link from "next/link";
  * link previews receive.
  */
 const BlogPostView = ({ blog, isDraftPreview = false }) => {
+  const shareUrl = `${getSiteUrl()}/blogs/${blog.slug}`;
+
   return (
     <>
       {isDraftPreview && (
@@ -19,10 +24,9 @@ const BlogPostView = ({ blog, isDraftPreview = false }) => {
       <div className="bg-gray-200 py-5 px-5 md:px-12 lg:px-28">
         <div className="flex justify-between items-center">
           <Link href={'/'}>
-            <Image src={assets.logo} alt="Blogger home" width={180} height={50} className="w-[130px] sm:w-auto" />
+            <Image src={assets.logo} alt={`${SITE_NAME} home`} width={180} height={50} className="w-[130px] sm:w-auto" />
           </Link>
-          <button className="flex items-center gap-2 font-medium py-1 px-3 sm:py-3 sm:px-6 border border-black shadow-[-7px_7px_0px_#000000]">
-            Get started<Image src={assets.arrow} alt="" /></button>
+          <SubscribeCta />
         </div>
         <div className="text-center my-24">
           <h1 className="text-2xl sm:text-5xl font-semibold max-w-[700px] mx-auto">{blog.title}</h1>
@@ -35,14 +39,13 @@ const BlogPostView = ({ blog, isDraftPreview = false }) => {
         {/* Sanitized on the server (lib/blogs.js) before it gets here. */}
         <div className="blog-content" dangerouslySetInnerHTML={{ __html: blog.description }}></div>
 
-        <div className="my-24">
-          <p className="text-black font-semibold my-4">Share this article on social media</p>
-          <div className="flex gap-3">
-            <Image src={assets.facebook_icon} alt="" width={50} />
-            <Image src={assets.googleplus_icon} alt="" width={50} />
-            <Image src={assets.twitter_icon} alt="" width={50} />
+        {/* Nothing to share while it's an unpublished draft. */}
+        {!isDraftPreview && (
+          <div className="my-24">
+            <p className="text-black font-semibold my-4">Share this article</p>
+            <ShareButtons url={shareUrl} title={blog.title} />
           </div>
-        </div>
+        )}
       </article>
       <Footer />
     </>

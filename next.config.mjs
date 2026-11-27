@@ -1,5 +1,11 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  async redirects() {
+    return [
+      // The "add blog" page used to live at /admin/addProduct; keep old bookmarks working.
+      { source: "/admin/addProduct", destination: "/admin/addBlog", permanent: true },
+    ];
+  },
   images: {
     remotePatterns: [
       {

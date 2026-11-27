@@ -2,8 +2,9 @@
 import React, { useState, useEffect, useRef } from 'react'
 import BlogItem from './BlogItem'
 import axios from 'axios';
+import { BLOG_CATEGORIES } from '@/lib/categories';
 
-const CATEGORIES = ['All', 'Technology', 'Startup', 'Lifestyle'];
+const CATEGORIES = ['All', ...BLOG_CATEGORIES];
 const PAGE_SIZE = 9;
 
 const fetchPage = async (category, page) => {

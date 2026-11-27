@@ -4,13 +4,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'react-toastify';
 import { assets } from '@/Assets/assets';
 import RichTextEditor from './RichTextEditor';
+import { BLOG_CATEGORIES } from '@/lib/categories';
 
-const CATEGORIES = ['Startup', 'Technology', 'Lifestyle'];
 
 const EMPTY_BLOG = {
   title: '',
   description: '',
-  category: 'Startup',
+  category: BLOG_CATEGORIES[0],
   author: '',
   authorImg: '/author_img.png',
 };
@@ -135,7 +135,7 @@ const BlogForm = ({ initialData = null, onSubmit, mode = 'create' }) => {
 
       <p className='text-xl mt-4'>Blog Category</p>
       <select name="category" onChange={onChangeHandler} value={data.category} className='w-40 mt-4 px-4 py-3 border text-gray-500'>
-        {CATEGORIES.map((category) => (
+        {BLOG_CATEGORIES.map((category) => (
           <option key={category} value={category}>{category}</option>
         ))}
       </select>

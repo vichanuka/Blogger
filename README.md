@@ -33,11 +33,20 @@ A modern blog application built with Next.js and MongoDB. It includes a public b
 npm install
 ```
 
-2. Create a `.env.local` file in the project root and add your MongoDB connection string:
+2. Create a `.env.local` file in the project root:
 
 ```env
 MONGODB_URI=mongodb://127.0.0.1:27017/blogger
+JWT_SECRET=<at least 32 random characters>
+IMAGEKIT_PUBLIC_KEY=...
+IMAGEKIT_PRIVATE_KEY=...
+IMAGEKIT_URL_ENDPOINT=https://ik.imagekit.io/<your-id>
+# Public address of the site, used in the sitemap, canonical URLs and share links.
+# Required in production; defaults to http://localhost:3000.
+NEXT_PUBLIC_SITE_URL=https://your-domain.com
 ```
+
+   Create the first admin account with `npm run create-admin`.
 
 3. Start the development server:
 
@@ -69,10 +78,12 @@ blogger/
 
 ## Main Routes
 
-- `/` — homepage listing all blog posts
-- `/blogs/[id]` — detailed blog page
-- `/admin/addProduct` — create a new blog post
-- `/admin/blogList` — manage existing blog posts
+- `/` — homepage listing published posts
+- `/blogs/[slug]` — a single post (old `/blogs/<id>` links redirect here)
+- `/admin/addBlog` — create a new blog post
+- `/admin/blogList` — manage, edit, publish and delete posts
+- `/admin/subscription` — newsletter subscribers
+- `/sitemap.xml`, `/robots.txt` — generated for search engines
 
 ## API
 
@@ -90,11 +101,15 @@ npm run dev
 npm run build
 npm run start
 npm run lint
+npm run create-admin     # create an admin account
+npm run migrate-blogs    # one-time: give old posts a slug and status
+npm run migrate-images   # one-time: move old thumbnails from public/ to ImageKit (--dry-run to preview)
 ```
 
 ## Notes
 
-- Uploaded blog images are stored in the `public` directory.
+- Uploaded blog images are stored in ImageKit.
+- Site name, description and social profile links are set in `lib/site.js`; blog categories in `lib/categories.js`.
 - The database connection is configured in `lib/config/db.js`.
 - Blog data schema is defined in `lib/models/BlogModels.js`.
 
