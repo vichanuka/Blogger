@@ -4,7 +4,7 @@ import mongoose from "mongoose";
 import { NextResponse } from "next/server";
 import { verifyAdminSession, unauthorizedResponse } from "@/lib/auth/guard";
 import { getClientIp, registerAttempt } from "@/lib/auth/rateLimit";
-import { isValidEmail, normalizeEmail } from "@/lib/validation";
+import { escapeRegex, isValidEmail, normalizeEmail } from "@/lib/validation";
 import { subscribe } from "@/lib/newsletter";
 
 // Sign-ups allowed per IP address in the window below.
@@ -16,10 +16,6 @@ function serverError(context, error) {
         { success: false, message: "Something went wrong. Please try again." },
         { status: 500 }
     );
-}
-
-function escapeRegex(value) {
-    return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 /** A CSV cell: quoted, with quotes doubled, and guarded against spreadsheet formula injection. */

@@ -17,11 +17,8 @@ export default function AdminLayout({ children }) {
     const [loading, setLoading] = useState(!isLoginPage);
 
     useEffect(() => {
-        if (isLoginPage) {
-            setAuthorized(true);
-            setLoading(false);
-            return;
-        }
+        // The login page renders without the check (see below), so there's nothing to do.
+        if (isLoginPage) return;
 
         const checkAuth = async () => {
             try {

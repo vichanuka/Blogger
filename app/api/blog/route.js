@@ -1,16 +1,16 @@
 import { ConnectDB } from "@/lib/config/db";
 import { NextResponse } from "next/server";
-import { unlink } from "fs/promises";
-import path from "path";
 import mongoose from "mongoose";
 import BlogModel, { BLOG_STATUSES } from "@/lib/models/BlogModels";
+import AuthorModel from "@/lib/models/AuthorModel";
 import { verifyAdminSession, unauthorizedResponse } from "@/lib/auth/guard";
-import { getImageKit } from "@/lib/config/imagekit";
+import { deleteStoredImage, uploadImage } from "@/lib/images";
 import { htmlToPlainText, sanitizeBlogHtml, toPlainExcerpt } from "@/lib/sanitize";
 import { isValidTag } from "@/lib/tags";
-import { validateBlogFields, validateImageFile, BLOG_CATEGORIES } from "@/lib/validation";
+import { validateBlogFields, validateImageFile, validateSchedule, readImageFile, BLOG_CATEGORIES } from "@/lib/validation";
 import { generateUniqueSlug } from "@/lib/slug";
 import {
+    ADMIN_SORTS,
     DEFAULT_PAGE_SIZE,
     MAX_PAGE_SIZE,
     MAX_SEARCH_LENGTH,
@@ -18,15 +18,10 @@ import {
     findBlogPage,
     getPublishedBlogBySlug,
     getPublishedBlogPage,
+    publishDueBlogs,
+    publishDueBlogsAfterResponse,
     revalidateBlogs,
 } from "@/lib/blogs";
-
-// Strip anything that is not a plain letter, digit, dot, dash or underscore from
-// uploaded file names before they are used as the ImageKit file name.
-function safeFileName(name) {
-    const cleaned = `${name}`.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-100);
-    return cleaned || "image";
-}
 
 function parsePositiveInt(value, fallback) {
     const n = Number.parseInt(value, 10);
@@ -35,6 +30,13 @@ function parsePositiveInt(value, fallback) {
 
 function badRequest(message) {
     return { response: NextResponse.json({ success: false, message }, { status: 400 }) };
+}
+
+/** The toast shown after a save, by the status the post ended up with. */
+function savedMessage(status, { created = false } = {}) {
+    if (status === "published") return created ? "Blog published" : "Blog updated";
+    if (status === "scheduled") return "Blog scheduled";
+    return created ? "Draft saved" : "Draft updated";
 }
 
 /**
@@ -54,10 +56,9 @@ async function parseBlogForm(request, { imageRequired, defaultStatus }) {
     const { data, error } = validateBlogFields(formData, { defaultStatus });
     if (error) return badRequest(error);
 
-    const file = formData.get('image');
-    const hasImage = file && typeof file !== "string" && file.size > 0;
-    if (imageRequired || hasImage) {
-        const imageError = validateImageFile(file);
+    const image = readImageFile(formData, 'image');
+    if (imageRequired || image) {
+        const imageError = validateImageFile(image, "Thumbnail");
         if (imageError) return badRequest(imageError);
     }
 
@@ -67,56 +68,39 @@ async function parseBlogForm(request, { imageRequired, defaultStatus }) {
     }
     data.contentText = htmlToPlainText(data.description); // for full-text search
 
-    return { data, image: hasImage ? file : null };
+    // The post stores a copy of the author's name and photo for listings.
+    await ConnectDB();
+    const author = await AuthorModel.findById(data.authorId, { name: 1, avatar: 1 }).lean();
+    if (!author) return badRequest("That author no longer exists. Choose another one.");
+    data.author = author.name;
+    data.authorImg = author.avatar;
+
+    return { data, image };
 }
 
 /** Uploads a thumbnail to ImageKit and returns the fields to store on the blog. */
 async function uploadThumbnail(file) {
-    const imagekit = getImageKit();
-    const uploadResponse = await imagekit.upload({
-        file: Buffer.from(await file.arrayBuffer()),
-        fileName: `${Date.now()}_${safeFileName(file.name)}`,
-        folder: "/blogs",
-    });
-    return { image: uploadResponse.url, imageFileId: uploadResponse.fileId };
+    const { url, fileId } = await uploadImage(file, "/blogs");
+    return { image: url, imageFileId: fileId };
 }
 
-/**
- * Deletes a blog's stored thumbnail: from ImageKit when it has a fileId, or from
- * public/ for legacy local images. Never throws: a failed cleanup is only logged.
- */
-async function deleteStoredImage({ image, imageFileId }) {
-    if (!image) return;
-    const isRemoteUrl = image.startsWith("http://") || image.startsWith("https://");
-
-    if (isRemoteUrl && imageFileId) {
-        try {
-            await getImageKit().deleteFile(imageFileId);
-        } catch (error) {
-            console.error("ImageKit cleanup failed for", imageFileId, "-", error.message);
-        }
-    } else if (!isRemoteUrl) {
-        // basename() keeps the path inside public/ whatever is stored in the database.
-        const imagePath = path.join(process.cwd(), "public", path.basename(image));
-        try {
-            await unlink(imagePath);
-        } catch (error) {
-            if (error.code !== "ENOENT") {
-                console.error("Local thumbnail cleanup failed:", error);
-            }
-        }
-    }
+/** Deletes a blog's thumbnail (ImageKit, or public/ for legacy local images). */
+function deleteThumbnail({ image, imageFileId }) {
+    return deleteStoredImage({ url: image, fileId: imageFileId, allowLocal: true });
 }
 
 // API endpoint for fetching blogs
 //   GET /api/blog              published posts (everyone), newest first
-//   GET /api/blog?all=1        all posts including drafts (admin only)
-//       list options: &page=1 &limit=9 (max 50) &category=Startup &tag=react
+//       list options: &page=1 &limit=9 (max 50) &category=Startup &tag=react &author=<authorId>
 //                     &q=search+words   (full-text search, best matches first)
+//   GET /api/blog?all=1        all posts including drafts and scheduled ones (admin only)
+//       extra options: &status=draft|scheduled|published
+//                      &sort=newest|oldest|updated|title|publishAt
+//                      &q=text   (title or author name contains the text)
 //       list response: { blogs, page, limit, total, totalPages }  (blogs carry an excerpt, not the full body)
 //   GET /api/blog?id=<id>      one post by id
 //   GET /api/blog?slug=<slug>  one post by slug
-// Drafts are returned only to a logged-in admin (so they can preview them);
+// Drafts and scheduled posts are returned only to a logged-in admin (so they can preview them);
 // everyone else gets 404, as if the post did not exist.
 export async function GET(request) {
     try {
@@ -125,6 +109,11 @@ export async function GET(request) {
         const slug = params.get('slug');
         const wantsAll = params.get('all') === '1';
         const isAdmin = Boolean(await verifyAdminSession(request));
+
+        // Admins see statuses as they are right now; for everyone else the check runs after the
+        // response is sent.
+        if (isAdmin && (wantsAll || blogId || slug)) await publishDueBlogs({ force: true });
+        else publishDueBlogsAfterResponse();
 
         if (blogId || slug) {
             if (blogId && !mongoose.isValidObjectId(blogId)) {
@@ -147,7 +136,7 @@ export async function GET(request) {
             return unauthorizedResponse("Admin authentication required to list drafts");
         }
 
-        // Paging and category filter run in the database, not in the browser.
+        // Paging and filters run in the database, not in the browser.
         const page = parsePositiveInt(params.get('page'), 1);
         const limit = Math.min(parsePositiveInt(params.get('limit'), DEFAULT_PAGE_SIZE), MAX_PAGE_SIZE);
         let category = params.get('category');
@@ -160,12 +149,31 @@ export async function GET(request) {
         if (tag && !isValidTag(tag)) {
             return NextResponse.json({ error: "Invalid tag" }, { status: 400 });
         }
+        const authorId = params.get('author') || null;
+        if (authorId && !mongoose.isValidObjectId(authorId)) {
+            return NextResponse.json({ error: "Invalid author" }, { status: 400 });
+        }
         const query = (params.get('q') || '').trim().slice(0, MAX_SEARCH_LENGTH) || null;
 
+        if (wantsAll) {
+            const status = params.get('status') || null;
+            if (status && !BLOG_STATUSES.includes(status)) {
+                return NextResponse.json({ error: `Unknown status: ${status}` }, { status: 400 });
+            }
+            const sort = params.get('sort') || 'newest';
+            if (!(sort in ADMIN_SORTS)) {
+                return NextResponse.json({ error: `Unknown sort: ${sort}` }, { status: 400 });
+            }
+            const result = await findBlogPage({
+                includeDrafts: true, status, category, tag, authorId, titleSearch: query, sort, page, limit,
+            });
+            return NextResponse.json(result);
+        }
+
         // Searches aren't cached: every query is different, so caching them would only fill the cache.
-        const result = wantsAll || query
-            ? await findBlogPage({ includeDrafts: wantsAll, category, tag, query, page, limit })
-            : await getPublishedBlogPage({ category, tag, page, limit });
+        const result = query
+            ? await findBlogPage({ category, tag, authorId, query, page, limit })
+            : await getPublishedBlogPage({ category, tag, authorId, page, limit });
         return NextResponse.json(result);
     } catch (error) {
         console.error("GET /api/blog error:", error);
@@ -174,6 +182,8 @@ export async function GET(request) {
 }
 
 // API endpoint for uploading blogs
+//   FormData: title, description, category, author_id, tags, status (draft | scheduled | published),
+//             publish_at (ISO date, required when status is "scheduled"), image
 export async function POST(request) {
     const admin = await verifyAdminSession(request);
     if (!admin) {
@@ -185,7 +195,6 @@ export async function POST(request) {
         if (parsed.response) return parsed.response;
         const { data, image } = parsed;
 
-        await ConnectDB();
         const uploaded = await uploadThumbnail(image);
 
         try {
@@ -202,15 +211,12 @@ export async function POST(request) {
             }
         } catch (error) {
             // The post was not saved, so don't leave its image behind in ImageKit.
-            await deleteStoredImage(uploaded);
+            await deleteThumbnail(uploaded);
             throw error;
         }
         revalidateBlogs();
 
-        return NextResponse.json({
-            success: true,
-            message: data.status === "published" ? "Blog published" : "Draft saved",
-        });
+        return NextResponse.json({ success: true, message: savedMessage(data.status, { created: true }) });
     } catch (error) {
         console.error("POST /api/blog error:", error);
         return NextResponse.json(
@@ -240,11 +246,12 @@ export async function PUT(request) {
         if (parsed.response) return parsed.response;
         const { data, image } = parsed;
 
-        await ConnectDB();
         const existing = await BlogModel.findById(id).lean();
         if (!existing) {
             return NextResponse.json({ success: false, message: "Blog not found" }, { status: 404 });
         }
+        // "Publish now" on a scheduled post: it is published today, not on the day it was written.
+        if (existing.status === "scheduled" && data.status === "published") data.date = new Date();
 
         // Upload the new image first; the old one is deleted only after the post is saved,
         // so the post never points at a missing image.
@@ -258,23 +265,23 @@ export async function PUT(request) {
                 { new: true, runValidators: true }
             ).lean();
         } catch (error) {
-            if (uploaded) await deleteStoredImage(uploaded);
+            if (uploaded) await deleteThumbnail(uploaded);
             throw error;
         }
 
         if (!updated) {
             // Deleted by someone else while we were uploading.
-            if (uploaded) await deleteStoredImage(uploaded);
+            if (uploaded) await deleteThumbnail(uploaded);
             return NextResponse.json({ success: false, message: "Blog not found" }, { status: 404 });
         }
 
         revalidateBlogs();
-        if (uploaded) await deleteStoredImage(existing);
+        if (uploaded) await deleteThumbnail(existing);
 
         return NextResponse.json({
             success: true,
-            message: updated.status === "published" ? "Blog updated" : "Draft updated",
-            blog: { _id: updated._id, slug: updated.slug, status: updated.status },
+            message: savedMessage(updated.status),
+            blog: { _id: updated._id, slug: updated.slug, status: updated.status, publishAt: updated.publishAt },
         });
     } catch (error) {
         console.error("PUT /api/blog error:", error);
@@ -285,8 +292,9 @@ export async function PUT(request) {
     }
 }
 
-// API endpoint for publishing / unpublishing a blog
+// API endpoint for changing a blog's status
 //   PATCH /api/blog?id=<id>   body: { "status": "draft" | "published" }
+//                             or    { "status": "scheduled", "publishAt": "<ISO date>" }
 export async function PATCH(request) {
     const admin = await verifyAdminSession(request);
     if (!admin) {
@@ -313,22 +321,35 @@ export async function PATCH(request) {
                 { status: 400 }
             );
         }
+        const changes = { status, publishAt: null };
+        if (status === "scheduled") {
+            const { publishAt, error } = validateSchedule(body?.publishAt);
+            if (error) return NextResponse.json({ success: false, message: error }, { status: 400 });
+            changes.publishAt = publishAt;
+        }
 
         await ConnectDB();
+        const existing = await BlogModel.findById(id, { status: 1 }).lean();
+        if (!existing) {
+            return NextResponse.json({ success: false, message: "Blog not found" }, { status: 404 });
+        }
+        if (existing.status === "scheduled" && status === "published") changes.date = new Date();
+
         const blog = await BlogModel.findByIdAndUpdate(
             id,
-            { $set: { status } },
-            { new: true, runValidators: true, projection: { _id: 1, status: 1 } }
-        );
+            { $set: changes },
+            { new: true, runValidators: true, projection: { _id: 1, status: 1, publishAt: 1, date: 1 } }
+        ).lean();
         if (!blog) {
             return NextResponse.json({ success: false, message: "Blog not found" }, { status: 404 });
         }
         revalidateBlogs();
 
+        const messages = { published: "Blog published", scheduled: "Blog scheduled", draft: "Blog moved to drafts" };
         return NextResponse.json({
             success: true,
-            message: status === "published" ? "Blog published" : "Blog moved to drafts",
-            blog: { _id: blog._id, status: blog.status },
+            message: messages[status],
+            blog: { _id: blog._id, status: blog.status, publishAt: blog.publishAt, date: blog.date },
         });
     } catch (error) {
         console.error("PATCH /api/blog error:", error);
@@ -361,7 +382,7 @@ export async function DELETE(request) {
         }
 
         revalidateBlogs();
-        await deleteStoredImage(blog);
+        await deleteThumbnail(blog);
 
         return NextResponse.json({
             success: true,

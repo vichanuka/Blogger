@@ -4,7 +4,8 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { ConnectDB } from "@/lib/config/db";
 import BlogModel from "@/lib/models/BlogModels";
 import { verifyToken, COOKIE_NAME } from "@/lib/auth/session";
-import { findBlog, getAdjacentBlogs, getPublishedBlogBySlug, getRelatedBlogs } from "@/lib/blogs";
+import { findBlog, getAdjacentBlogs, getPublishedBlogBySlug, getRelatedBlogs, publishDueBlogsAfterResponse } from "@/lib/blogs";
+import { getAuthorById } from "@/lib/authors";
 import { toPlainExcerpt } from "@/lib/sanitize";
 import { RSS_ALTERNATE_TYPES } from "@/lib/site";
 import BlogPostView from "./BlogPostView";
@@ -63,6 +64,7 @@ export async function generateMetadata({ params }) {
   const { blog, isDraftPreview } = post;
   const description = toPlainExcerpt(blog.description, 160);
   const url = `/blogs/${blog.slug}`;
+  const author = await getAuthorById(blog.authorId);
 
   return {
     title: blog.title,
@@ -70,7 +72,7 @@ export async function generateMetadata({ params }) {
     alternates: { canonical: url, types: RSS_ALTERNATE_TYPES },
     // Never let search engines index a draft preview.
     robots: isDraftPreview ? { index: false, follow: false } : undefined,
-    authors: [{ name: blog.author }],
+    authors: [{ name: blog.author, url: author ? `/author/${author.slug}` : undefined }],
     openGraph: {
       type: "article",
       url,
@@ -94,6 +96,7 @@ export async function generateMetadata({ params }) {
 
 export default async function Page({ params }) {
   const { slug } = await params;
+  publishDueBlogsAfterResponse();
 
   if (OBJECT_ID.test(slug)) {
     const realSlug = await findSlugForLegacyId(slug);
@@ -105,11 +108,12 @@ export default async function Page({ params }) {
   if (!post) notFound();
 
   const { blog, isDraftPreview } = post;
-  const [related, adjacent] = await Promise.all([
+  const [related, adjacent, author] = await Promise.all([
     getRelatedBlogs({ id: blog._id, category: blog.category, tags: blog.tags }),
     // A draft isn't part of the published sequence, so it has no previous/next post.
     isDraftPreview ? { older: null, newer: null } : getAdjacentBlogs({ id: blog._id, date: blog.date }),
+    getAuthorById(blog.authorId),
   ]);
 
-  return <BlogPostView blog={blog} isDraftPreview={isDraftPreview} related={related} adjacent={adjacent} />;
+  return <BlogPostView blog={blog} isDraftPreview={isDraftPreview} related={related} adjacent={adjacent} author={author} />;
 }

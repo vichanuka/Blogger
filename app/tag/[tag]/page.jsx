@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import ListingLayout, { countLabel, parsePageParam } from "@/Components/ListingLayout";
-import { getPublishedBlogPage } from "@/lib/blogs";
+import { getPublishedBlogPage, publishDueBlogsAfterResponse } from "@/lib/blogs";
 import { isValidTag } from "@/lib/tags";
 import { RSS_ALTERNATE_TYPES } from "@/lib/site";
 
@@ -18,6 +18,7 @@ export async function generateMetadata({ params, searchParams }) {
 }
 
 export default async function TagPage({ params, searchParams }) {
+  publishDueBlogsAfterResponse(); // scheduled posts that are due go live after this response
   const { tag } = await params;
   if (!isValidTag(tag)) notFound();
 

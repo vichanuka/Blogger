@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import ListingLayout, { countLabel, parsePageParam } from "@/Components/ListingLayout";
 import { BLOG_CATEGORIES, categoryFromSlug, categorySlug } from "@/lib/categories";
-import { getPublishedBlogPage } from "@/lib/blogs";
+import { getPublishedBlogPage, publishDueBlogsAfterResponse } from "@/lib/blogs";
 import { RSS_ALTERNATE_TYPES } from "@/lib/site";
 
 // /category/technology, /category/technology?page=2
@@ -22,6 +22,7 @@ export async function generateMetadata({ params, searchParams }) {
 }
 
 export default async function CategoryPage({ params, searchParams }) {
+  publishDueBlogsAfterResponse(); // scheduled posts that are due go live after this response
   const { name } = await params;
   const category = categoryFromSlug(name);
   if (!category) notFound();

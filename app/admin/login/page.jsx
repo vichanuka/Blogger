@@ -16,7 +16,7 @@ const LoginForm = () => {
   const callbackUrl =
     requestedCallback.startsWith('/admin') && !requestedCallback.startsWith('/admin/login')
       ? requestedCallback
-      : '/admin/addBlog';
+      : '/admin';
 
   const [formData, setFormData] = useState({
     email: '',

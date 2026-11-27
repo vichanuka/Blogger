@@ -1,6 +1,6 @@
 import ListingLayout, { parsePageParam } from "@/Components/ListingLayout";
 import TagList from "@/Components/TagList";
-import { MAX_SEARCH_LENGTH, getPublishedTags, searchPublishedBlogs } from "@/lib/blogs";
+import { MAX_SEARCH_LENGTH, getPublishedTags, searchPublishedBlogs, publishDueBlogsAfterResponse } from "@/lib/blogs";
 
 // /search?q=react&page=2
 
@@ -20,6 +20,7 @@ export async function generateMetadata({ searchParams }) {
 }
 
 export default async function SearchPage({ searchParams }) {
+  publishDueBlogsAfterResponse(); // scheduled posts that are due go live after this response
   const params = await searchParams;
   const q = readQuery(params.q);
   const page = parsePageParam(params.page);

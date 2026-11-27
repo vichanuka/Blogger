@@ -13,7 +13,7 @@ export async function proxy(request) {
 
   if (pathname === "/admin/login") {
     // Already logged in: skip the login form.
-    return isAdmin ? NextResponse.redirect(new URL("/admin/addBlog", request.url)) : NextResponse.next();
+    return isAdmin ? NextResponse.redirect(new URL("/admin", request.url)) : NextResponse.next();
   }
 
   if (!isAdmin) {

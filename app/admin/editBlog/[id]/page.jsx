@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import axios from 'axios';
 import { toast } from 'react-toastify';
 import BlogForm from '@/Components/AdminComponents/BlogForm';
+import { StatusBadge } from '@/Components/AdminComponents/BlogTableItem';
 
 const Page = ({ params }) => {
   const { id } = use(params);
@@ -57,9 +58,12 @@ const Page = ({ params }) => {
     <div>
       <div className='pt-5 px-5 sm:pt-12 sm:pl-16 flex items-center gap-3'>
         <h1 className='text-2xl font-semibold'>Edit blog</h1>
-        <span className={`px-2 py-0.5 text-xs font-semibold border ${blog.status === 'published' ? 'bg-green-50 text-green-700 border-green-700' : 'bg-yellow-50 text-yellow-800 border-yellow-700'}`}>
-          {blog.status === 'published' ? 'Published' : 'Draft'}
-        </span>
+        <StatusBadge status={blog.status} />
+        {blog.status === 'scheduled' && blog.publishAt && (
+          <span className='text-sm text-gray-600'>
+            goes live {new Date(blog.publishAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+          </span>
+        )}
         <Link href={`/blogs/${blog.slug}`} target='_blank' className='text-sm underline text-gray-600'>View</Link>
       </div>
       {/* key: start a fresh form if a different blog is loaded */}

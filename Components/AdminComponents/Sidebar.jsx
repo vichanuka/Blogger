@@ -15,6 +15,11 @@ const Sidebar = () => {
             </div>
             <div className='w-28 sm:w-80 flex-1 relative py-12 border-r border-black'>
                 <div className='w-[80%] sm:w-[80%] absolute right-0 flex flex-col gap-5'>
+                    <Link href={'/admin'} className='flex items-center border border-black gap-3 font-medium px-3 py-2 bg-white shadow-[-5px_5px_0px_#000000]'>
+                        <span className='w-7 text-center text-lg' aria-hidden='true'>&#x25A6;</span>
+                        <p className='hidden sm:block'>Dashboard</p>
+                    </Link>
+
                     <Link href={'/admin/addBlog'} className='flex items-center border border-black gap-3 font-medium px-3 py-2 bg-white shadow-[-5px_5px_0px_#000000]'>
                         <Image src={assets.add_icon} alt='' width={28} />
                         <p className='hidden sm:block'>Add Blogs</p>
@@ -23,6 +28,11 @@ const Sidebar = () => {
                     <Link href={'/admin/blogList'} className='flex items-center border border-black gap-3 font-medium px-3 py-2 bg-white shadow-[-5px_5px_0px_#000000]'>
                         <Image src={assets.blog_icon} alt='' width={28} />
                         <p className='hidden sm:block'>Blog Lists</p>
+                    </Link>
+
+                    <Link href={'/admin/authors'} className='flex items-center border border-black gap-3 font-medium px-3 py-2 bg-white shadow-[-5px_5px_0px_#000000]'>
+                        <Image src={assets.profile_icon} alt='' width={28} />
+                        <p className='hidden sm:block'>Authors</p>
                     </Link>
 
                     <Link href={'/admin/subscription'} className='flex items-center border border-black gap-3 font-medium px-3 py-2 bg-white shadow-[-5px_5px_0px_#000000]'>
