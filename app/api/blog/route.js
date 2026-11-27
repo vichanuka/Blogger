@@ -6,12 +6,14 @@ import mongoose from "mongoose";
 import BlogModel, { BLOG_STATUSES } from "@/lib/models/BlogModels";
 import { verifyAdminSession, unauthorizedResponse } from "@/lib/auth/guard";
 import { getImageKit } from "@/lib/config/imagekit";
-import { sanitizeBlogHtml, toPlainExcerpt } from "@/lib/sanitize";
+import { htmlToPlainText, sanitizeBlogHtml, toPlainExcerpt } from "@/lib/sanitize";
+import { isValidTag } from "@/lib/tags";
 import { validateBlogFields, validateImageFile, BLOG_CATEGORIES } from "@/lib/validation";
 import { generateUniqueSlug } from "@/lib/slug";
 import {
     DEFAULT_PAGE_SIZE,
     MAX_PAGE_SIZE,
+    MAX_SEARCH_LENGTH,
     findBlog,
     findBlogPage,
     getPublishedBlogBySlug,
@@ -63,6 +65,7 @@ async function parseBlogForm(request, { imageRequired, defaultStatus }) {
     if (!toPlainExcerpt(data.description) && !data.description.includes("<img")) {
         return badRequest("Blog content is empty after removing unsafe HTML");
     }
+    data.contentText = htmlToPlainText(data.description); // for full-text search
 
     return { data, image: hasImage ? file : null };
 }
@@ -108,7 +111,8 @@ async function deleteStoredImage({ image, imageFileId }) {
 // API endpoint for fetching blogs
 //   GET /api/blog              published posts (everyone), newest first
 //   GET /api/blog?all=1        all posts including drafts (admin only)
-//       list options: &page=1 &limit=9 (max 50) &category=Startup
+//       list options: &page=1 &limit=9 (max 50) &category=Startup &tag=react
+//                     &q=search+words   (full-text search, best matches first)
 //       list response: { blogs, page, limit, total, totalPages }  (blogs carry an excerpt, not the full body)
 //   GET /api/blog?id=<id>      one post by id
 //   GET /api/blog?slug=<slug>  one post by slug
@@ -152,9 +156,16 @@ export async function GET(request) {
             return NextResponse.json({ error: `Unknown category: ${category}` }, { status: 400 });
         }
 
-        const result = wantsAll
-            ? await findBlogPage({ includeDrafts: true, category, page, limit })
-            : await getPublishedBlogPage({ category, page, limit });
+        const tag = params.get('tag') || null;
+        if (tag && !isValidTag(tag)) {
+            return NextResponse.json({ error: "Invalid tag" }, { status: 400 });
+        }
+        const query = (params.get('q') || '').trim().slice(0, MAX_SEARCH_LENGTH) || null;
+
+        // Searches aren't cached: every query is different, so caching them would only fill the cache.
+        const result = wantsAll || query
+            ? await findBlogPage({ includeDrafts: wantsAll, category, tag, query, page, limit })
+            : await getPublishedBlogPage({ category, tag, page, limit });
         return NextResponse.json(result);
     } catch (error) {
         console.error("GET /api/blog error:", error);

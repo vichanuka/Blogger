@@ -6,6 +6,7 @@ import Image from "next/image";
 import Link from "next/link";
 import React, { useState } from "react";
 import { toast } from "react-toastify";
+import SearchForm from "./SearchForm";
 
 /** "Subscribe" button that jumps to the newsletter form on the home page. Used on every public page. */
 export const SubscribeCta = () => (
@@ -49,7 +50,7 @@ const Header = () => {
 
   return (
     <header className="py-5 px-5 md:px-12 lg:px-28">
-      <div className="flex justify-between items-center">
+      <div className="flex justify-between items-center gap-4">
         <Link href="/">
           <Image
             src={assets.logo}
@@ -59,8 +60,13 @@ const Header = () => {
             priority
           />
         </Link>
-        <SubscribeCta />
+        <div className="flex items-center gap-4 sm:gap-6">
+          <SearchForm className="hidden md:flex w-64" />
+          <SubscribeCta />
+        </div>
       </div>
+      {/* On small screens the search box gets its own row. */}
+      <SearchForm className="md:hidden mt-5" />
       <div className="text-center my-8">
         <h1 className="text-3xl sm:text-5xl font-medium">Latest Blogs</h1>
         <p className="mt-10 max-w-[740px] m-auto text-xs sm:text-base">

@@ -5,6 +5,7 @@ import { toast } from 'react-toastify';
 import { assets } from '@/Assets/assets';
 import RichTextEditor from './RichTextEditor';
 import { BLOG_CATEGORIES } from '@/lib/categories';
+import { MAX_TAGS, normalizeTags } from '@/lib/tags';
 
 
 const EMPTY_BLOG = {
@@ -13,13 +14,14 @@ const EMPTY_BLOG = {
   category: BLOG_CATEGORIES[0],
   author: '',
   authorImg: '/author_img.png',
+  tags: '', // comma-separated while editing; normalized by the server
 };
 
 /**
  * Shared form for creating and editing blogs.
  *
  * Props:
- *   initialData  existing blog when editing ({ title, description, category, author, authorImg, image, status })
+ *   initialData  existing blog when editing ({ title, description, category, author, authorImg, image, status, tags })
  *   onSubmit     async (formData) => boolean   — return true on success
  *   mode         "create" (thumbnail required, form clears after saving) or "edit" (thumbnail optional)
  */
@@ -31,6 +33,7 @@ const BlogForm = ({ initialData = null, onSubmit, mode = 'create' }) => {
     category: initialData?.category ?? EMPTY_BLOG.category,
     author: initialData?.author ?? EMPTY_BLOG.author,
     authorImg: initialData?.authorImg ?? EMPTY_BLOG.authorImg,
+    tags: (initialData?.tags ?? []).join(', '),
   }), [initialData]);
 
   const [data, setData] = useState(startData);
@@ -75,6 +78,7 @@ const BlogForm = ({ initialData = null, onSubmit, mode = 'create' }) => {
     formData.append('category', data.category);
     formData.append('author', data.author);
     formData.append('author_img', data.authorImg);
+    formData.append('tags', data.tags);
     formData.append('status', status);
     if (image) formData.append('image', image); // when editing, no image = keep the current one
 
@@ -91,6 +95,9 @@ const BlogForm = ({ initialData = null, onSubmit, mode = 'create' }) => {
       setSubmitting(false);
     }
   };
+
+  // Shows how the server will store the tags ("Web Design" -> "web-design").
+  const tagPreview = normalizeTags(data.tags);
 
   const isPublished = initialData?.status === 'published';
   const draftLabel = isEdit ? (isPublished ? 'Unpublish & save' : 'Save draft') : 'Save draft';
@@ -139,6 +146,21 @@ const BlogForm = ({ initialData = null, onSubmit, mode = 'create' }) => {
           <option key={category} value={category}>{category}</option>
         ))}
       </select>
+
+      <p className='text-xl mt-4'>Tags <span className='text-sm text-gray-500'>(optional)</span></p>
+      <input
+        type="text"
+        name="tags"
+        onChange={onChangeHandler}
+        value={data.tags}
+        placeholder='e.g. react, web design, career'
+        maxLength={400}
+        className='border w-full sm:w-[500px] mt-4 px-4 py-3'
+      />
+      <p className='text-xs text-gray-500 mt-1'>
+        Separate tags with commas, up to {MAX_TAGS}.
+        {tagPreview.length > 0 && <> Saved as: {tagPreview.map((t) => `#${t}`).join(' ')}</>}
+      </p>
 
       <div className='flex flex-wrap gap-4 mt-8'>
         <button type="submit" value="draft" disabled={submitting} className='h-12 px-4 min-w-40 border border-black bg-white text-black flex items-center justify-center disabled:opacity-60 disabled:cursor-wait'>

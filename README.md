@@ -79,7 +79,11 @@ blogger/
 ## Main Routes
 
 - `/` — homepage listing published posts
-- `/blogs/[slug]` — a single post (old `/blogs/<id>` links redirect here)
+- `/blogs/[slug]` — a single post with reading time, tags, related posts and previous/next links (old `/blogs/<id>` links redirect here)
+- `/category/[name]` — posts in a category, e.g. `/category/technology`
+- `/tag/[tag]` — posts with a tag, e.g. `/tag/web-design`
+- `/search?q=...` — full-text search over titles, tags and post content
+- `/feed.xml` — RSS feed of the 20 newest posts
 - `/admin/addBlog` — create a new blog post
 - `/admin/blogList` — manage, edit, publish and delete posts
 - `/admin/subscription` — newsletter subscribers
@@ -102,7 +106,7 @@ npm run build
 npm run start
 npm run lint
 npm run create-admin     # create an admin account
-npm run migrate-blogs    # one-time: give old posts a slug and status
+npm run migrate-blogs    # bring old posts up to the current schema and build indexes (incl. search)
 npm run migrate-images   # one-time: move old thumbnails from public/ to ImageKit (--dry-run to preview)
 ```
 

@@ -94,7 +94,7 @@ const BlogList = ({ initialPage = null }) => {
 
             <div className={`flex flex-wrap justify-around gap-1 gap-y-10 mb-10 xl:mx-24 transition-opacity ${loading ? 'opacity-50' : ''}`}>
                 {blogs.map((item) => (
-                    <BlogItem key={item._id} slug={item.slug} image={item.image} title={item.title} excerpt={item.excerpt} category={item.category} />
+                    <BlogItem key={item._id} slug={item.slug} image={item.image} title={item.title} excerpt={item.excerpt} category={item.category} date={item.date} readingMinutes={item.readingMinutes} />
                 ))}
             </div>
 

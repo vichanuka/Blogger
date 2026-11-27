@@ -4,8 +4,9 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { ConnectDB } from "@/lib/config/db";
 import BlogModel from "@/lib/models/BlogModels";
 import { verifyToken, COOKIE_NAME } from "@/lib/auth/session";
-import { findBlog, getPublishedBlogBySlug } from "@/lib/blogs";
+import { findBlog, getAdjacentBlogs, getPublishedBlogBySlug, getRelatedBlogs } from "@/lib/blogs";
 import { toPlainExcerpt } from "@/lib/sanitize";
+import { RSS_ALTERNATE_TYPES } from "@/lib/site";
 import BlogPostView from "./BlogPostView";
 
 const OBJECT_ID = /^[a-f0-9]{24}$/i;
@@ -66,7 +67,7 @@ export async function generateMetadata({ params }) {
   return {
     title: blog.title,
     description,
-    alternates: { canonical: url },
+    alternates: { canonical: url, types: RSS_ALTERNATE_TYPES },
     // Never let search engines index a draft preview.
     robots: isDraftPreview ? { index: false, follow: false } : undefined,
     authors: [{ name: blog.author }],
@@ -79,6 +80,7 @@ export async function generateMetadata({ params }) {
       modifiedTime: blog.updatedAt ?? undefined,
       authors: [blog.author],
       section: blog.category,
+      tags: blog.tags,
       images: blog.image ? [{ url: blog.image, alt: blog.title }] : undefined,
     },
     twitter: {
@@ -102,5 +104,12 @@ export default async function Page({ params }) {
   const post = await loadPost(slug);
   if (!post) notFound();
 
-  return <BlogPostView blog={post.blog} isDraftPreview={post.isDraftPreview} />;
+  const { blog, isDraftPreview } = post;
+  const [related, adjacent] = await Promise.all([
+    getRelatedBlogs({ id: blog._id, category: blog.category, tags: blog.tags }),
+    // A draft isn't part of the published sequence, so it has no previous/next post.
+    isDraftPreview ? { older: null, newer: null } : getAdjacentBlogs({ id: blog._id, date: blog.date }),
+  ]);
+
+  return <BlogPostView blog={blog} isDraftPreview={isDraftPreview} related={related} adjacent={adjacent} />;
 }

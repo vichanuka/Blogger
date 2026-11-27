@@ -1,6 +1,6 @@
 import { Outfit } from "next/font/google";
 import "./globals.css";
-import { SITE_DESCRIPTION, SITE_NAME, getSiteUrl } from "@/lib/site";
+import { RSS_ALTERNATE_TYPES, SITE_DESCRIPTION, SITE_NAME, getSiteUrl } from "@/lib/site";
 
 /*const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -23,6 +23,10 @@ export const metadata = {
     template: `%s | ${SITE_NAME}`,
   },
   description: SITE_DESCRIPTION,
+  // Lets feed readers find the RSS feed from any page.
+  alternates: {
+    types: RSS_ALTERNATE_TYPES,
+  },
   openGraph: {
     type: "website",
     siteName: SITE_NAME,
