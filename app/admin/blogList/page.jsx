@@ -67,6 +67,20 @@ const Page = () => {
     }
   }
 
+  const sendNewsletter = async (mongoId, title) => {
+    if (!window.confirm(`Email "${title}" to all confirmed subscribers now? This can only be done once per post.`)) return
+    setBusyId(mongoId)
+    try {
+      const response = await axios.post('/api/blog/newsletter', null, { params: { id: mongoId } })
+      toast.success(response.data.message)
+      setBlogs((prev) => prev.map((blog) => (blog._id === mongoId ? { ...blog, newsletterSentAt: response.data.newsletterSentAt } : blog)))
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Failed to send the newsletter')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   return (
     <div className='flex-1 pt-5 px-5 sm:pt-12 sm:pl-16'>
       <h1>All blogs <span className='text-sm text-gray-500'>({total} total)</span></h1>
@@ -102,7 +116,9 @@ const Page = () => {
                 authorImg={item.authorImg}
                 date={item.date}
                 status={item.status}
+                newsletterSentAt={item.newsletterSentAt}
                 deleteBlog={deleteBlog}
+                sendNewsletter={sendNewsletter}
                 toggleStatus={toggleStatus}
                 busy={busyId === item._id}
               />

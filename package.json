@@ -9,7 +9,8 @@
     "lint": "eslint",
     "create-admin": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/create-admin.mjs",
     "migrate-blogs": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/migrate-blogs.mjs",
-    "migrate-images": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/migrate-images.mjs"
+    "migrate-images": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/migrate-images.mjs",
+    "migrate-subscribers": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/migrate-subscribers.mjs"
   },
   "dependencies": {
     "@imagekit/next": "^2.1.6",

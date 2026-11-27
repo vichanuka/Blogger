@@ -44,6 +44,12 @@ IMAGEKIT_URL_ENDPOINT=https://ik.imagekit.io/<your-id>
 # Public address of the site, used in the sitemap, canonical URLs and share links.
 # Required in production; defaults to http://localhost:3000.
 NEXT_PUBLIC_SITE_URL=https://your-domain.com
+# Newsletter email (https://resend.com). Without a key in development, emails are printed
+# to the server console instead of sent. Required in production.
+RESEND_API_KEY=re_...
+EMAIL_FROM="Blogger <newsletter@your-domain.com>"   # domain must be verified in Resend
+# Optional: separate secret for unsubscribe/confirm links (defaults to one derived from JWT_SECRET)
+NEWSLETTER_SECRET=<long random value>
 ```
 
    Create the first admin account with `npm run create-admin`.
@@ -86,7 +92,8 @@ blogger/
 - `/feed.xml` — RSS feed of the 20 newest posts
 - `/admin/addBlog` — create a new blog post
 - `/admin/blogList` — manage, edit, publish and delete posts
-- `/admin/subscription` — newsletter subscribers
+- `/admin/subscription` — newsletter subscribers: search, filter by status, export CSV
+- `/newsletter/unsubscribe?token=...` — unsubscribe page linked from every newsletter email
 - `/sitemap.xml`, `/robots.txt` — generated for search engines
 
 ## API
@@ -107,8 +114,15 @@ npm run start
 npm run lint
 npm run create-admin     # create an admin account
 npm run migrate-blogs    # bring old posts up to the current schema and build indexes (incl. search)
+npm run migrate-subscribers  # one-time: give old subscribers a status, remove duplicates, build indexes
 npm run migrate-images   # one-time: move old thumbnails from public/ to ImageKit (--dry-run to preview)
 ```
+
+## Newsletter
+
+- Sign-up is double opt-in: the form sends a confirmation email, and only confirmed addresses get the newsletter. Sign-ups are limited to 5 per hour per IP.
+- To email a post, open **Blog Lists** in the admin and click **Email subscribers** on a published post. Each post can be emailed once.
+- Every email has an unsubscribe link plus `List-Unsubscribe` headers, so email apps can show their own unsubscribe button.
 
 ## Notes
 

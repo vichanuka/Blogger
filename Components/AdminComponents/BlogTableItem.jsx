@@ -12,7 +12,7 @@ const StatusBadge = ({ status }) => {
     );
 };
 
-const BlogTableItem = ({ authorImg, title, author, date, status, slug, mongoId, deleteBlog, toggleStatus, busy }) => {
+const BlogTableItem = ({ authorImg, title, author, date, status, slug, mongoId, newsletterSentAt, deleteBlog, toggleStatus, sendNewsletter, busy }) => {
     const blogDate = new Date(date);
     const published = status === 'published';
 
@@ -42,6 +42,20 @@ const BlogTableItem = ({ authorImg, title, author, date, status, slug, mongoId, 
                     >
                         {published ? 'Unpublish' : 'Publish'}
                     </button>
+                    {newsletterSentAt ? (
+                        <span className='text-xs text-gray-500 whitespace-nowrap' title='This post was emailed to subscribers'>
+                            Emailed {new Date(newsletterSentAt).toLocaleDateString()}
+                        </span>
+                    ) : published && (
+                        <button
+                            type='button'
+                            onClick={() => sendNewsletter(mongoId, title)}
+                            disabled={busy}
+                            className='text-xs underline text-blue-700 hover:text-blue-900 whitespace-nowrap cursor-pointer disabled:opacity-50 disabled:cursor-wait'
+                        >
+                            Email subscribers
+                        </button>
+                    )}
                 </div>
             </td>
             <td className='px-6 py-4'>
