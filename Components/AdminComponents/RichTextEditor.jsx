@@ -44,6 +44,12 @@ const ToolbarButton =({ onClick, active = false, disabled = false, label, childr
   </button>
 );
 
+// Toolbar state before the editor's first transaction (see the comment above the placeholder).
+const INITIAL_TOOLBAR_STATE = {
+  h2: false, h3: false, bold: false, italic: false, underline: false, bulletList: false,
+  orderedList: false, blockquote: false, link: false, canUndo: false, canRedo: false,
+};
+
 const Divider = () => <span className='w-px h-6 bg-gray-300 mx-1' aria-hidden='true' />;
 
 /**
@@ -105,9 +111,14 @@ const RichTextEditor = ({ value = '', onChange }) => {
     } : null,
   });
 
-  if (!editor || !state) {
+  // Wait for the editor only, not for the toolbar state: useEditorState recalculates on the
+  // editor's next transaction, and if the editor was created before it started listening there
+  // isn't one until the user clicks or types, which they can't do while a placeholder is shown.
+  // So the toolbar starts from the defaults below and catches up on the first interaction.
+  if (!editor) {
     return <div className='border w-full sm:w-[700px] mt-4 min-h-[350px] bg-gray-50' aria-busy='true' />;
   }
+  const toolbar = state ?? INITIAL_TOOLBAR_STATE;
 
   const setLink = () => {
     const previous = editor.getAttributes('link').href || '';
@@ -143,22 +154,22 @@ const RichTextEditor = ({ value = '', onChange }) => {
   return (
     <div className='border border-black w-full sm:w-[700px] mt-4 bg-white'>
       <div className='flex flex-wrap items-center gap-1 border-b border-black p-1 bg-slate-50 sticky top-0 z-10' role='toolbar' aria-label='Formatting'>
-        <ToolbarButton label='Heading 2' active={state.h2} onClick={() => chain().toggleHeading({ level: 2 }).run()}>H2</ToolbarButton>
-        <ToolbarButton label='Heading 3' active={state.h3} onClick={() => chain().toggleHeading({ level: 3 }).run()}>H3</ToolbarButton>
+        <ToolbarButton label='Heading 2' active={toolbar.h2} onClick={() => chain().toggleHeading({ level: 2 }).run()}>H2</ToolbarButton>
+        <ToolbarButton label='Heading 3' active={toolbar.h3} onClick={() => chain().toggleHeading({ level: 3 }).run()}>H3</ToolbarButton>
         <Divider />
-        <ToolbarButton label='Bold' active={state.bold} onClick={() => chain().toggleBold().run()}><b>B</b></ToolbarButton>
-        <ToolbarButton label='Italic' active={state.italic} onClick={() => chain().toggleItalic().run()}><i>I</i></ToolbarButton>
-        <ToolbarButton label='Underline' active={state.underline} onClick={() => chain().toggleUnderline().run()}><u>U</u></ToolbarButton>
+        <ToolbarButton label='Bold' active={toolbar.bold} onClick={() => chain().toggleBold().run()}><b>B</b></ToolbarButton>
+        <ToolbarButton label='Italic' active={toolbar.italic} onClick={() => chain().toggleItalic().run()}><i>I</i></ToolbarButton>
+        <ToolbarButton label='Underline' active={toolbar.underline} onClick={() => chain().toggleUnderline().run()}><u>U</u></ToolbarButton>
         <Divider />
-        <ToolbarButton label='Bullet list' active={state.bulletList} onClick={() => chain().toggleBulletList().run()}>• List</ToolbarButton>
-        <ToolbarButton label='Numbered list' active={state.orderedList} onClick={() => chain().toggleOrderedList().run()}>1. List</ToolbarButton>
-        <ToolbarButton label='Quote' active={state.blockquote} onClick={() => chain().toggleBlockquote().run()}>❝ Quote</ToolbarButton>
+        <ToolbarButton label='Bullet list' active={toolbar.bulletList} onClick={() => chain().toggleBulletList().run()}>• List</ToolbarButton>
+        <ToolbarButton label='Numbered list' active={toolbar.orderedList} onClick={() => chain().toggleOrderedList().run()}>1. List</ToolbarButton>
+        <ToolbarButton label='Quote' active={toolbar.blockquote} onClick={() => chain().toggleBlockquote().run()}>❝ Quote</ToolbarButton>
         <Divider />
-        <ToolbarButton label='Link' active={state.link} onClick={setLink}>Link</ToolbarButton>
+        <ToolbarButton label='Link' active={toolbar.link} onClick={setLink}>Link</ToolbarButton>
         <ToolbarButton label='Image' onClick={addImage}>Image</ToolbarButton>
         <Divider />
-        <ToolbarButton label='Undo' disabled={!state.canUndo} onClick={() => chain().undo().run()}>↶</ToolbarButton>
-        <ToolbarButton label='Redo' disabled={!state.canRedo} onClick={() => chain().redo().run()}>↷</ToolbarButton>
+        <ToolbarButton label='Undo' disabled={!toolbar.canUndo} onClick={() => chain().undo().run()}>↶</ToolbarButton>
+        <ToolbarButton label='Redo' disabled={!toolbar.canRedo} onClick={() => chain().redo().run()}>↷</ToolbarButton>
       </div>
       <EditorContent editor={editor} />
     </div>

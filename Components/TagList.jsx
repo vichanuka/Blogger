@@ -9,7 +9,7 @@ const TagList = ({ tags = [], className = "" }) => {
         <li key={tag}>
           <Link
             href={`/tag/${tag}`}
-            className="inline-block border border-black px-2 py-0.5 text-sm bg-white hover:bg-black hover:text-white"
+            className="inline-block border border-ink rounded-full px-3 py-0.5 text-sm bg-white hover:bg-accent"
           >
             #{tag}
           </Link>

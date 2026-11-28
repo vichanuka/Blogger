@@ -51,7 +51,7 @@ export default async function CategoryPage({ params, searchParams }) {
             key={c}
             href={`/category/${categorySlug(c)}`}
             aria-current={c === category ? "page" : undefined}
-            className={c === category ? "bg-black text-white py-1 px-4" : "py-1 px-4 border border-black hover:bg-gray-100"}
+            className={`border border-ink rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${c === category ? "bg-ink text-paper" : "bg-white hover:bg-accent"}`}
           >
             {c}
           </Link>

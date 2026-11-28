@@ -46,7 +46,7 @@ export default async function SearchPage({ searchParams }) {
     >
       {(!q || result.total === 0) && tags.length > 0 && (
         <div className="flex flex-col items-center gap-3 mb-12">
-          <p className="text-sm text-gray-600">Popular tags</p>
+          <p className="text-sm text-muted">Popular tags</p>
           <TagList tags={tags.slice(0, 20).map((t) => t.tag)} className="justify-center" />
         </div>
       )}

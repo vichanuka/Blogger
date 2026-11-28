@@ -6,7 +6,7 @@ import Form from "next/form";
  */
 const SearchForm = ({ defaultValue = "", className = "" }) => {
   return (
-    <Form action="/search" role="search" className={`flex border border-black bg-white ${className}`}>
+    <Form action="/search" role="search" className={`flex border border-ink rounded-full bg-white overflow-hidden focus-within:ring-4 focus-within:ring-accent ${className}`}>
       <input
         type="search"
         name="q"
@@ -15,9 +15,9 @@ const SearchForm = ({ defaultValue = "", className = "" }) => {
         maxLength={100}
         placeholder="Search posts"
         aria-label="Search posts"
-        className="px-3 py-2 outline-none min-w-0 flex-1 text-sm"
+        className="px-4 py-2 outline-none min-w-0 flex-1 text-sm"
       />
-      <button type="submit" className="border-l border-black px-3 text-sm font-medium hover:bg-black hover:text-white">
+      <button type="submit" className="border-l border-ink px-4 text-sm font-semibold hover:bg-accent cursor-pointer">
         Search
       </button>
     </Form>

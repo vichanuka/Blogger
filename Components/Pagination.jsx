@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-const linkClass = "border border-black px-4 py-2 font-medium bg-white shadow-[-4px_4px_0px_#000000] hover:bg-black hover:text-white";
+const linkClass = "border border-ink rounded-full px-5 py-2 font-semibold bg-white shadow-hard-sm transition hover:bg-accent hover:-translate-y-0.5 hover:shadow-hard";
 
 /**
  * "Newer / Page x of y / Older" links. Real links (not buttons), so search engines can follow
@@ -21,7 +21,7 @@ const Pagination = ({ page, totalPages, basePath, params = {} }) => {
   return (
     <nav aria-label="Pagination" className="flex items-center justify-center gap-6 mb-16">
       {page > 1 ? <Link href={hrefFor(page - 1)} rel="prev" className={linkClass}>← Newer</Link> : <span />}
-      <span className="text-sm text-gray-600">Page {page} of {totalPages}</span>
+      <span className="text-sm text-muted">Page {page} of {totalPages}</span>
       {page < totalPages ? <Link href={hrefFor(page + 1)} rel="next" className={linkClass}>Older →</Link> : <span />}
     </nav>
   );

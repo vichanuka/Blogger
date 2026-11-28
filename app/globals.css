@@ -1,4 +1,25 @@
 @import "tailwindcss";
+
+/* Site palette. Used as Tailwind classes: bg-paper, text-ink, bg-accent, shadow-hard, ... */
+@theme {
+  --color-paper: #f1f4f9;        /* page background: soft blue-grey */
+  --color-ink: #141414;          /* text, borders */
+  --color-muted: #525866;        /* secondary text on paper */
+  --color-accent: #ffd84d;       /* highlights, hover, primary buttons */
+  --color-accent-soft: #fff3c4;  /* large tinted areas */
+  /* One soft colour per category (see lib/categories.js). */
+  --color-cat-technology: #cfe6ff;
+  --color-cat-startup: #ffd9bf;
+  --color-cat-lifestyle: #d6f3d1;
+
+  --shadow-hard: -6px 6px 0 0 #141414;
+  --shadow-hard-sm: -3px 3px 0 0 #141414;
+}
+
+::selection {
+  background: var(--color-accent);
+  color: var(--color-ink);
+}
 .scrollbar-hide::-webkit-scrollbar {
   display: none;
 }
@@ -63,7 +84,7 @@
 .blog-content blockquote{
     margin: 16px 0;
     padding: 4px 0 4px 16px;
-    border-left: 4px solid #000;
+    border-left: 4px solid var(--color-accent);
     color: #4b5563;
     font-style: italic;
 }

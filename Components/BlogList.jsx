@@ -1,6 +1,7 @@
 'use client'
 import React, { useState, useEffect, useRef } from 'react'
 import BlogItem from './BlogItem'
+import { POST_GRID_CLASS } from './PostGrid'
 import axios from 'axios';
 import { BLOG_CATEGORIES } from '@/lib/categories';
 
@@ -17,8 +18,10 @@ const fetchPage = async (category, page) => {
 /**
  * initialPage  first page of "All" posts, rendered on the server ({ blogs, page, totalPages }).
  *              When given, the list shows it immediately instead of fetching on load.
+ * featuredId   id of the post shown above the list (FeaturedPost); left out of "All" so it
+ *              doesn't appear twice. Category views still include it.
  */
-const BlogList = ({ initialPage = null }) => {
+const BlogList = ({ initialPage = null, featuredId = null }) => {
     const [menu, setMenu] = useState('All');
     const [blogs, setBlogs] = useState(initialPage?.blogs ?? []);
     const [page, setPage] = useState(initialPage?.page ?? 1);
@@ -75,34 +78,44 @@ const BlogList = ({ initialPage = null }) => {
     };
 
     const loading = loadedCategory !== menu;
+    const shown = menu === 'All' && featuredId ? blogs.filter((b) => b._id !== featuredId) : blogs;
 
     return (
-        <div>
-            <div className='flex justify-center gap-6 my-10'>
-                {CATEGORIES.map((category) => (
-                    <button
-                        key={category}
-                        type='button'
-                        onClick={() => setMenu(category)}
-                        aria-pressed={menu === category}
-                        className={menu === category ? 'bg-black text-white py-1 px-4 rounded-small' : ''}
-                    >
-                        {category}
-                    </button>
-                ))}
+        <section aria-labelledby='all-posts-heading' className='px-5'>
+            <div className='max-w-6xl mx-auto flex flex-col sm:flex-row sm:items-end justify-between gap-5 mt-4 mb-8 pb-5 border-b border-ink'>
+                <h2 id='all-posts-heading' className='text-2xl sm:text-3xl font-semibold'>
+                    {menu === 'All' ? 'More posts' : menu}
+                </h2>
+                <div className='flex flex-wrap gap-2' role='group' aria-label='Filter by category'>
+                    {CATEGORIES.map((category) => (
+                        <button
+                            key={category}
+                            type='button'
+                            onClick={() => setMenu(category)}
+                            aria-pressed={menu === category}
+                            className={`border border-ink rounded-full px-4 py-1.5 text-sm font-medium transition-colors cursor-pointer ${
+                                menu === category ? 'bg-ink text-paper' : 'bg-white hover:bg-accent'
+                            }`}
+                        >
+                            {category}
+                        </button>
+                    ))}
+                </div>
             </div>
 
-            <div className={`flex flex-wrap justify-around gap-1 gap-y-10 mb-10 xl:mx-24 transition-opacity ${loading ? 'opacity-50' : ''}`}>
-                {blogs.map((item) => (
-                    <BlogItem key={item._id} slug={item.slug} image={item.image} title={item.title} excerpt={item.excerpt} category={item.category} date={item.date} readingMinutes={item.readingMinutes} />
+            <div className={`${POST_GRID_CLASS} mb-12 transition-opacity ${loading ? 'opacity-50' : ''}`}>
+                {shown.map((item) => (
+                    <BlogItem key={item._id} slug={item.slug} image={item.image} title={item.title} excerpt={item.excerpt} category={item.category} date={item.date} readingMinutes={item.readingMinutes} author={item.author} authorImg={item.authorImg} />
                 ))}
             </div>
 
             {!loading && error && (
-                <p className='text-center text-gray-500 mb-16'>Couldn&apos;t load posts. Please refresh the page.</p>
+                <p className='text-center text-muted mb-16'>Couldn&apos;t load posts. Please refresh the page.</p>
             )}
-            {!loading && !error && blogs.length === 0 && (
-                <p className='text-center text-gray-500 mb-16'>No posts in this category yet.</p>
+            {!loading && !error && shown.length === 0 && (
+                <p className='text-center text-muted mb-16'>
+                    {menu === 'All' && blogs.length > 0 ? "That's the only post so far. More soon!" : 'No posts in this category yet.'}
+                </p>
             )}
 
             {!loading && page < totalPages && (
@@ -111,13 +124,13 @@ const BlogList = ({ initialPage = null }) => {
                         type='button'
                         onClick={loadMore}
                         disabled={loadingMore}
-                        className='border border-black px-6 py-2 font-medium bg-white shadow-[-5px_5px_0px_#000000] disabled:opacity-60 disabled:cursor-wait'
+                        className='border border-ink rounded-full px-6 py-2.5 font-semibold bg-white shadow-hard-sm transition hover:bg-accent hover:-translate-y-0.5 hover:shadow-hard disabled:opacity-60 disabled:cursor-wait cursor-pointer'
                     >
                         {loadingMore ? 'Loading…' : 'Load more'}
                     </button>
                 </div>
             )}
-        </div>
+        </section>
     );
 };
 

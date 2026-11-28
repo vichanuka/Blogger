@@ -266,7 +266,7 @@ const BlogForm = ({ initialData = null, onSubmit, mode = 'create' }) => {
       </label>
       {isEdit && <p className='text-xs text-gray-500 mt-1'>Click the image to replace it. Leave it to keep the current one.</p>}
       <input
-        key={fileInputKey}
+        key={`image-input-${fileInputKey}`}
         type="file"
         id="image"
         accept="image/jpeg,image/png,image/webp,image/gif"
@@ -278,9 +278,10 @@ const BlogForm = ({ initialData = null, onSubmit, mode = 'create' }) => {
       <input type="text" name="title" onChange={onChangeHandler} value={data.title} placeholder='Enter blog title' maxLength={150} className='border w-full sm:w-[500px] mt-4 px-4 py-3' required />
 
       <p className='text-xl mt-4'>Blog Description</p>
-      {/* key: a new editor instance after the form is cleared or an autosave is restored */}
+      {/* key: a new editor instance after the form is cleared or an autosave is restored.
+          Prefixed, because keys must be unique among the form's children (the file input above has one too). */}
       <RichTextEditor
-        key={editorKey}
+        key={`editor-${editorKey}`}
         value={data.description}
         onChange={(html) => setData((prev) => ({ ...prev, description: html }))}
       />

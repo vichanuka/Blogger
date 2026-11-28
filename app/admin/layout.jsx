@@ -60,7 +60,7 @@ export default function AdminLayout({ children }) {
     }
 
     return (
-        <div className="flex min-h-screen">
+        <div className="flex min-h-screen bg-white">
             <ToastContainer theme="dark" />
             <Sidebar />
             <div className="flex flex-col w-full">

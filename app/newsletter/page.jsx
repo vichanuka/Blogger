@@ -42,13 +42,13 @@ export default async function NewsletterPage({ searchParams }) {
 
   return (
     <>
-      <div className="py-5 px-5 md:px-12 lg:px-28">
+      <div className="pt-5 px-5">
         <TopBar />
       </div>
       <main className="flex-1 flex flex-col items-center justify-center text-center gap-4 px-5 py-24">
         <h1 className="text-3xl sm:text-4xl font-semibold">{message.title}</h1>
-        <p className="text-gray-600 max-w-[520px]">{message.body}</p>
-        <Link href={cta.href} className="mt-4 border border-black px-5 py-2 font-medium bg-white shadow-[-5px_5px_0px_#000000]">
+        <p className="text-muted max-w-[520px]">{message.body}</p>
+        <Link href={cta.href} className="mt-4 border border-ink rounded-full px-6 py-2.5 font-semibold bg-accent shadow-hard-sm transition hover:-translate-y-0.5 hover:shadow-hard">
           {cta.label}
         </Link>
       </main>

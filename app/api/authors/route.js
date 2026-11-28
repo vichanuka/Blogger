@@ -6,7 +6,7 @@ import BlogModel from "@/lib/models/BlogModels";
 import { verifyAdminSession, unauthorizedResponse } from "@/lib/auth/guard";
 import { listAuthorsWithCounts } from "@/lib/authors";
 import { revalidateBlogs } from "@/lib/blogs";
-import { deleteStoredImage, uploadImage } from "@/lib/images";
+import { ImageUploadError, deleteStoredImage, uploadImage } from "@/lib/images";
 import { generateUniqueSlug } from "@/lib/slug";
 import { DEFAULT_AUTHOR_AVATAR, readImageFile, validateAuthorFields, validateImageFile } from "@/lib/validation";
 
@@ -22,6 +22,8 @@ function json(body, status = 200) {
 
 function serverError(context, error) {
   console.error(`${context} error:`, error);
+  // A failed photo upload has a message the admin can act on (e.g. wrong ImageKit keys).
+  if (error instanceof ImageUploadError) return json({ success: false, message: error.message }, 502);
   return json({ success: false, message: "Something went wrong. Please try again." }, 500);
 }
 
@@ -117,7 +119,7 @@ export async function PUT(request) {
 
     let updated;
     try {
-      updated = await AuthorModel.findByIdAndUpdate(id, { $set: changes }, { new: true, runValidators: true }).lean();
+      updated = await AuthorModel.findByIdAndUpdate(id, { $set: changes }, { returnDocument: "after", runValidators: true }).lean();
     } catch (error) {
       if (uploaded) await deleteStoredImage(uploaded);
       throw error;

@@ -42,8 +42,8 @@ export default async function AuthorPage({ params, searchParams }) {
       emptyMessage={`${author.name} hasn't published anything yet.`}
     >
       <div className="flex flex-col items-center text-center gap-4 mb-12 -mt-4">
-        <Image src={author.avatar} alt="" width={96} height={96} className="rounded-full w-24 h-24 object-cover border border-black" />
-        {author.bio && <p className="max-w-[600px] text-gray-700">{author.bio}</p>}
+        <Image src={author.avatar} alt="" width={96} height={96} className="rounded-full w-24 h-24 object-cover border-2 border-ink shadow-hard-sm" />
+        {author.bio && <p className="max-w-[600px] text-muted">{author.bio}</p>}
       </div>
     </ListingLayout>
   );

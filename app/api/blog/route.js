@@ -4,7 +4,7 @@ import mongoose from "mongoose";
 import BlogModel, { BLOG_STATUSES } from "@/lib/models/BlogModels";
 import AuthorModel from "@/lib/models/AuthorModel";
 import { verifyAdminSession, unauthorizedResponse } from "@/lib/auth/guard";
-import { deleteStoredImage, uploadImage } from "@/lib/images";
+import { ImageUploadError, deleteStoredImage, uploadImage } from "@/lib/images";
 import { htmlToPlainText, sanitizeBlogHtml, toPlainExcerpt } from "@/lib/sanitize";
 import { isValidTag } from "@/lib/tags";
 import { validateBlogFields, validateImageFile, validateSchedule, readImageFile, BLOG_CATEGORIES } from "@/lib/validation";
@@ -219,6 +219,9 @@ export async function POST(request) {
         return NextResponse.json({ success: true, message: savedMessage(data.status, { created: true }) });
     } catch (error) {
         console.error("POST /api/blog error:", error);
+        if (error instanceof ImageUploadError) {
+            return NextResponse.json({ success: false, message: error.message }, { status: 502 });
+        }
         return NextResponse.json(
             { success: false, message: "Failed to create blog. Please try again." },
             { status: 500 }
@@ -262,7 +265,7 @@ export async function PUT(request) {
             updated = await BlogModel.findByIdAndUpdate(
                 id,
                 { $set: { ...data, ...(uploaded ?? {}) } },
-                { new: true, runValidators: true }
+                { returnDocument: "after", runValidators: true }
             ).lean();
         } catch (error) {
             if (uploaded) await deleteThumbnail(uploaded);
@@ -285,6 +288,9 @@ export async function PUT(request) {
         });
     } catch (error) {
         console.error("PUT /api/blog error:", error);
+        if (error instanceof ImageUploadError) {
+            return NextResponse.json({ success: false, message: error.message }, { status: 502 });
+        }
         return NextResponse.json(
             { success: false, message: "Failed to update blog. Please try again." },
             { status: 500 }
@@ -338,7 +344,7 @@ export async function PATCH(request) {
         const blog = await BlogModel.findByIdAndUpdate(
             id,
             { $set: changes },
-            { new: true, runValidators: true, projection: { _id: 1, status: 1, publishAt: 1, date: 1 } }
+            { returnDocument: "after", runValidators: true, projection: { _id: 1, status: 1, publishAt: 1, date: 1 } }
         ).lean();
         if (!blog) {
             return NextResponse.json({ success: false, message: "Blog not found" }, { status: 404 });

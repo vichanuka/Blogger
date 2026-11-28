@@ -23,12 +23,16 @@ const ListingLayout = ({
 }) => {
   return (
     <>
-      <div className="py-5 px-5 md:px-12 lg:px-28">
+      <div className="pt-5 px-5">
         <TopBar searchValue={searchValue} />
-        <div className="text-center my-12">
-          {eyebrow && <p className="text-sm uppercase tracking-wider text-gray-500 mb-2">{eyebrow}</p>}
-          <h1 className="text-3xl sm:text-5xl font-medium break-words">{title}</h1>
-          {subtitle && <p className="mt-4 text-gray-600">{subtitle}</p>}
+        <div className="text-center my-12 sm:my-16">
+          {eyebrow && (
+            <p className="inline-block text-xs font-bold uppercase tracking-widest border border-ink rounded-full px-3 py-1 bg-accent mb-5">
+              {eyebrow}
+            </p>
+          )}
+          <h1 className="text-4xl sm:text-6xl font-semibold tracking-tight break-words">{title}</h1>
+          {subtitle && <p className="mt-4 text-muted">{subtitle}</p>}
         </div>
         {children}
       </div>

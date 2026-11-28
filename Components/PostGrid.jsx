@@ -1,12 +1,15 @@
 import BlogItem from "./BlogItem";
 
+/** Grid classes shared by every list of post cards (home page, categories, tags, search, related). */
+export const POST_GRID_CLASS = "grid gap-8 sm:grid-cols-2 lg:grid-cols-3 max-w-6xl mx-auto";
+
 /** A grid of post cards, or `emptyMessage` when there are none. */
 const PostGrid = ({ blogs, emptyMessage = "No posts yet." }) => {
   if (blogs.length === 0) {
-    return <p className="text-center text-gray-500 my-16">{emptyMessage}</p>;
+    return <p className="text-center text-muted my-16">{emptyMessage}</p>;
   }
   return (
-    <div className="flex flex-wrap justify-around gap-1 gap-y-10 mb-10 xl:mx-24">
+    <div className={`${POST_GRID_CLASS} mb-12`}>
       {blogs.map((item) => (
         <BlogItem
           key={item._id}
@@ -17,6 +20,8 @@ const PostGrid = ({ blogs, emptyMessage = "No posts yet." }) => {
           category={item.category}
           date={item.date}
           readingMinutes={item.readingMinutes}
+          author={item.author}
+          authorImg={item.authorImg}
         />
       ))}
     </div>

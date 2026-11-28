@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { FacebookIcon, LinkedInIcon, LinkIcon, XIcon } from "./SocialIcons";
 
 const buttonClass =
-  "flex items-center justify-center w-12 h-12 border border-black bg-white hover:bg-black hover:text-white transition-colors shadow-[-4px_4px_0px_#000000]";
+  "flex items-center justify-center w-12 h-12 border border-ink rounded-full bg-white hover:bg-accent transition shadow-hard-sm hover:-translate-y-0.5";
 
 /**
  * Share links for one post. url must be absolute (e.g. https://myblog.com/blogs/my-post),
@@ -53,7 +53,7 @@ const ShareButtons = ({ url, title }) => {
         <LinkIcon />
       </button>
       {/* Announced to screen readers when the link is copied. */}
-      <span role="status" className="text-sm text-gray-700 min-w-[4rem]">
+      <span role="status" className="text-sm text-muted min-w-[4rem]">
         {copied ? "Link copied!" : ""}
       </span>
     </div>
