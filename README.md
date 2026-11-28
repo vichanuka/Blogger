@@ -44,10 +44,10 @@ IMAGEKIT_URL_ENDPOINT=https://ik.imagekit.io/<your-id>
 # Public address of the site, used in the sitemap, canonical URLs and share links.
 # Required in production; defaults to http://localhost:3000.
 NEXT_PUBLIC_SITE_URL=https://your-domain.com
-# Newsletter email (https://resend.com). Without a key in development, emails are printed
-# to the server console instead of sent. Required in production.
-RESEND_API_KEY=re_...
-EMAIL_FROM="Blogger <newsletter@your-domain.com>"   # domain must be verified in Resend
+# Newsletter email (https://www.brevo.com, free plan: 300 emails/day). Without a key in
+# development, emails are printed to the server console instead of sent. Required in production.
+BREVO_API_KEY=xkeysib-...
+EMAIL_FROM="Blogger <you@gmail.com>"   # must be a verified sender in Brevo (no domain needed)
 # Optional: separate secret for unsubscribe/confirm links (defaults to one derived from JWT_SECRET)
 NEWSLETTER_SECRET=<long random value>
 # Optional: enables /api/cron/publish-scheduled for exact timing of scheduled posts (see below)
