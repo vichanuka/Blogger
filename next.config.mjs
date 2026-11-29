@@ -1,5 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Builds a self-contained server in .next/standalone, used by the Dockerfile.
+  output: "standalone",
   async redirects() {
     return [
       // The "add blog" page used to live at /admin/addProduct; keep old bookmarks working.

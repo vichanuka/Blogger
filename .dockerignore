@@ -1,0 +1,19 @@
+# Installed and built inside the image
+node_modules
+.next
+out
+
+# Secrets: set them as environment variables instead
+.env*
+
+# Local database backups (may contain personal data)
+backups
+
+# Not needed in the image
+.git
+.gitignore
+.vercel
+Dockerfile
+.dockerignore
+npm-debug.log*
+*.md
